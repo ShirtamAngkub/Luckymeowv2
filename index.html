@@ -1,0 +1,1794 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#1A0B2E">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="description" content="LuckyMeow — จดเงินกับเหมียวโชคดี 🐱">
+  <title>LuckyMeow 🐱</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐱</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#1A0B2E}
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none}
+    input[type=number]{-moz-appearance:textfield}
+    select option{background:#2A1640;color:#fff}
+    #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1A0B2E;z-index:999;transition:opacity .4s}
+    #loading.hide{opacity:0;pointer-events:none}
+  </style>
+</head>
+<body>
+<!-- Loading screen shown while Babel parses -->
+<div id="loading">
+  <div style="font-size:64px;animation:spin 2s linear infinite">🐱</div>
+  <p style="color:#C9B0DD;font-family:Quicksand,sans-serif;font-weight:700;margin-top:16px">กำลังโหลด LuckyMeow...</p>
+  <style>@keyframes spin{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg)}}</style>
+</div>
+
+<div id="root"></div>
+<div id="settings-mount"></div>
+
+<script>
+/* ── localStorage storage polyfill ── */
+window.storage={
+  get:async k=>{try{const v=localStorage.getItem('lm_'+k);return v!=null?{key:k,value:v}:null}catch{return null}},
+  set:async(k,v)=>{try{localStorage.setItem('lm_'+k,String(v));return{key:k,value:v}}catch{return null}},
+  delete:async k=>{try{localStorage.removeItem('lm_'+k);return{key:k,deleted:true}}catch{return null}}
+}
+/* ── Clipboard polyfill ── */
+if(!navigator.clipboard){navigator.clipboard={writeText:t=>new Promise(r=>{const e=document.createElement('textarea');e.value=t;Object.assign(e.style,{position:'fixed',left:'-9999px'});document.body.appendChild(e);e.select();document.execCommand('copy');document.body.removeChild(e);r()})}}
+/* ── Fetch interceptor for Anthropic API key ── */
+const _fetch=window.fetch
+window.fetch=async(url,opts={})=>{
+  if(typeof url==='string'&&url.includes('api.anthropic.com')){
+    const k=localStorage.getItem('lm_api_key')||''
+    opts.headers={...opts.headers,'x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}
+  }
+  return _fetch(url,opts)
+}
+/* ── Global error handler ── */
+window.onerror=(msg,src,line)=>{
+  document.getElementById('loading').innerHTML=`<div style="text-align:center;padding:32px;color:#FF6FAB;font-family:sans-serif"><div style="font-size:48px">😿</div><p style="font-weight:700;font-size:16px;margin:16px 0 8px">โหลดไม่ได้</p><p style="font-size:12px;color:#9B7FB8">${msg}</p></div>`
+  return false
+}
+</script>
+
+<script type="text/babel">
+const {useState,useEffect,useMemo}=React
+
+/* ── Inline icons (Lucide SVG — no CDN needed) ── */
+const I=(c)=>({size=16,color='currentColor',style,onClick,...p})=><svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style} onClick={onClick} {...p}>{c}</svg>
+const Plus=I(<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>)
+const Trash2=I(<><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></>)
+const Home=I(<><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></>)
+const BarChart3=I(<><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></>)
+const Target=I(<><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></>)
+const Wallet=I(<><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4z"/></>)
+const TrendingUp=I(<><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></>)
+const TrendingDown=I(<><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></>)
+const ChevronLeft=I(<polyline points="15 18 9 12 15 6"/>)
+const ChevronRight=I(<polyline points="9 18 15 12 9 6"/>)
+const X=I(<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>)
+const Edit3=I(<><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/></>)
+const AlertCircle=I(<><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></>)
+const Zap=I(<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>)
+const Bookmark=I(<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>)
+const Calculator=I(<><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><circle cx="8" cy="14" r=".5" fill="currentColor"/><circle cx="12" cy="14" r=".5" fill="currentColor"/><circle cx="8" cy="18" r=".5" fill="currentColor"/><circle cx="12" cy="18" r=".5" fill="currentColor"/></>)
+const Scissors=I(<><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></>)
+const FileText=I(<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></>)
+const Users=I(<><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>)
+const Copy=I(<><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>)
+const Check=I(<polyline points="20 6 9 17 4 12"/>)
+
+/* ── Custom Donut Chart (replaces Recharts — zero CDN dependency) ── */
+function DonutChart({data,size=200}){
+  if(!data||!data.length) return null
+  const total=data.reduce((s,d)=>s+d.value,0)
+  if(!total) return null
+  const cx=size/2,cy=size/2,R=size*.47,ri=size*.29
+  let a=-Math.PI/2
+  const slices=data.map(d=>{
+    const sweep=(d.value/total)*2*Math.PI
+    const s=sweep<0.04?sweep:sweep-0.03
+    const x1=cx+R*Math.cos(a),y1=cy+R*Math.sin(a)
+    const endA=a+s
+    const x2=cx+R*Math.cos(endA),y2=cy+R*Math.sin(endA)
+    const xi1=cx+ri*Math.cos(endA),yi1=cy+ri*Math.sin(endA)
+    const xi2=cx+ri*Math.cos(a),yi2=cy+ri*Math.sin(a)
+    const lg=s>Math.PI?1:0
+    const path=`M${x1},${y1} A${R},${R},0,${lg},1,${x2},${y2} L${xi1},${yi1} A${ri},${ri},0,${lg},0,${xi2},${yi2}Z`
+    a+=sweep
+    return{path,color:d.color}
+  })
+  return(
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      {slices.map((s,i)=><path key={i} d={s.path} fill={s.color} stroke="#2A1640" strokeWidth="2"/>)}
+    </svg>
+  )
+}
+
+
+const INCOME_CATS = [
+  { id: 'salary', label: 'เงินเดือน', emoji: '💰', color: '#5EF0AE' },
+  { id: 'bonus', label: 'โบนัส', emoji: '⭐', color: '#FFD66B' },
+  { id: 'freelance', label: 'ฟรีแลนซ์', emoji: '💼', color: '#87CEEB' },
+  { id: 'invest', label: 'ลงทุน', emoji: '📈', color: '#6BA8E5' },
+  { id: 'gift', label: 'ของขวัญ', emoji: '🎁', color: '#FFB6D9' },
+  { id: 'other_in', label: 'อื่นๆ', emoji: '🐟', color: '#B8B8B8' },
+]
+const EXPENSE_CATS = [
+  { id: 'food', label: 'อาหาร', emoji: '🍜', color: '#FF7B35' },
+  { id: 'transport', label: 'เดินทาง', emoji: '🚗', color: '#FFD66B' },
+  { id: 'home', label: 'ที่อยู่อาศัย', emoji: '🏠', color: '#6BA8E5' },
+  { id: 'shopping', label: 'ช้อปปิ้ง', emoji: '🛍️', color: '#FFB6D9' },
+  { id: 'fun', label: 'บันเทิง', emoji: '🎬', color: '#B79BE8' },
+  { id: 'health', label: 'สุขภาพ', emoji: '💊', color: '#5EF0AE' },
+  { id: 'edu', label: 'การศึกษา', emoji: '📚', color: '#87CEEB' },
+  { id: 'other_ex', label: 'อื่นๆ', emoji: '🐾', color: '#B8B8B8' },
+]
+const THAI_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
+const THAI_MONTHS_LONG = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม']
+const DOW_TH = ['อา','จ','อ','พ','พฤ','ศ','ส']
+const DOW_TH_LONG = ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์']
+
+const DEFAULT_ACCOUNTS = [
+  {id:'cash',   name:'เงินสด',     emoji:'💵', color:'#C4A87A'},
+  {id:'kbank',  name:'K-Bank',      emoji:'💚', color:'#00E5A0'},
+  {id:'scb',    name:'SCB',         emoji:'💜', color:'#B79BE8'},
+  {id:'true',   name:'TrueMoney',   emoji:'🟣', color:'#8B5CF6'},
+  {id:'bbl',    name:'กรุงเทพ',    emoji:'💙', color:'#6BA8E5'},
+]
+const PRESET_EMOJIS = ['💵','💳','💰','🏦','👛','📱','💜','💚','💙','💛','🟣','⚡']
+const PRESET_COLORS = ['#C4A87A','#00E5A0','#FF6FAB','#6BA8E5','#FFD66B','#B79BE8','#FF7B35','#5EF0AE','#87CEEB','#FFB6D9']
+
+function CatMascot({ size = 90 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" fill="none">
+      <path d="M100 88 Q120 80 118 60 Q116 50 105 52" stroke="#3D2410" strokeWidth="10" fill="none" strokeLinecap="round"/>
+      <path d="M100 88 Q120 80 118 60 Q116 50 105 52" stroke="#B88A5E" strokeWidth="7" fill="none" strokeLinecap="round"/>
+      <line x1="110" y1="78" x2="113" y2="74" stroke="#3D2410" strokeWidth="1.5" strokeLinecap="round"/>
+      <line x1="117" y1="68" x2="119" y2="64" stroke="#3D2410" strokeWidth="1.5" strokeLinecap="round"/>
+      <ellipse cx="60" cy="85" rx="40" ry="28" fill="#B88A5E" stroke="#3D2410" strokeWidth="2.5"/>
+      <path d="M28 78 Q33 76 38 78" stroke="#3D2410" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      <path d="M27 86 Q33 84 39 86" stroke="#3D2410" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      <path d="M28 95 Q33 93 38 95" stroke="#3D2410" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      <path d="M82 78 Q87 76 92 78" stroke="#3D2410" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      <path d="M82 86 Q87 84 92 86" stroke="#3D2410" strokeWidth="2" fill="none" strokeLinecap="round"/>
+      <ellipse cx="60" cy="94" rx="22" ry="14" fill="#F5DEB3"/>
+      <circle cx="60" cy="50" r="27" fill="#B88A5E" stroke="#3D2410" strokeWidth="2.5"/>
+      <path d="M40 28 L38 12 L52 26 Z" fill="#B88A5E" stroke="#3D2410" strokeWidth="2.5" strokeLinejoin="round"/>
+      <path d="M80 28 L82 12 L68 26 Z" fill="#B88A5E" stroke="#3D2410" strokeWidth="2.5" strokeLinejoin="round"/>
+      <path d="M42 24 L41 17 L48 24 Z" fill="#FFAAAA"/>
+      <path d="M78 24 L79 17 L72 24 Z" fill="#FFAAAA"/>
+      <path d="M52 28 L53 33" stroke="#3D2410" strokeWidth="2" strokeLinecap="round"/>
+      <path d="M60 26 L60 32" stroke="#3D2410" strokeWidth="2" strokeLinecap="round"/>
+      <path d="M68 28 L67 33" stroke="#3D2410" strokeWidth="2" strokeLinecap="round"/>
+      <path d="M40 42 L45 42" stroke="#3D2410" strokeWidth="1.8" strokeLinecap="round"/>
+      <path d="M38 48 L43 48" stroke="#3D2410" strokeWidth="1.8" strokeLinecap="round"/>
+      <path d="M75 42 L80 42" stroke="#3D2410" strokeWidth="1.8" strokeLinecap="round"/>
+      <path d="M77 48 L82 48" stroke="#3D2410" strokeWidth="1.8" strokeLinecap="round"/>
+      <ellipse cx="49" cy="53" rx="6" ry="7" fill="#F4A300" stroke="#3D2410" strokeWidth="1.8"/>
+      <ellipse cx="71" cy="53" rx="6" ry="7" fill="#F4A300" stroke="#3D2410" strokeWidth="1.8"/>
+      <ellipse cx="49" cy="53" rx="1.3" ry="6" fill="#1A0B2E"/>
+      <ellipse cx="71" cy="53" rx="1.3" ry="6" fill="#1A0B2E"/>
+      <circle cx="50.5" cy="50" r="1.2" fill="white"/>
+      <circle cx="72.5" cy="50" r="1.2" fill="white"/>
+      <path d="M57 62 L63 62 L60 66 Z" fill="#FF6FAB" stroke="#3D2410" strokeWidth="1.3" strokeLinejoin="round"/>
+      <path d="M60 66 Q56 69 53 67" stroke="#3D2410" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
+      <path d="M60 66 Q64 69 67 67" stroke="#3D2410" strokeWidth="1.5" fill="none" strokeLinecap="round"/>
+      <line x1="34" y1="60" x2="16" y2="57" stroke="white" strokeWidth="1.3" strokeLinecap="round"/>
+      <line x1="34" y1="64" x2="16" y2="65" stroke="white" strokeWidth="1.3" strokeLinecap="round"/>
+      <line x1="86" y1="60" x2="104" y2="57" stroke="white" strokeWidth="1.3" strokeLinecap="round"/>
+      <line x1="86" y1="64" x2="104" y2="65" stroke="white" strokeWidth="1.3" strokeLinecap="round"/>
+      <ellipse cx="60" cy="76" rx="22" ry="3.5" fill="#00B380" stroke="#006B4D" strokeWidth="1.5"/>
+      <circle cx="60" cy="82" r="5" fill="#00E5A0" stroke="#006B4D" strokeWidth="1.5"/>
+      <circle cx="58.5" cy="80.5" r="1.3" fill="#5FF0C2"/>
+      <line x1="58" y1="84.5" x2="62" y2="84.5" stroke="#006B4D" strokeWidth="0.8"/>
+      <ellipse cx="34" cy="108" rx="9" ry="5.5" fill="#B88A5E" stroke="#3D2410" strokeWidth="2"/>
+      <ellipse cx="86" cy="108" rx="9" ry="5.5" fill="#B88A5E" stroke="#3D2410" strokeWidth="2"/>
+      <ellipse cx="34" cy="109" rx="3" ry="1.5" fill="#FF6FAB" opacity="0.6"/>
+      <ellipse cx="86" cy="109" rx="3" ry="1.5" fill="#FF6FAB" opacity="0.6"/>
+    </svg>
+  )
+}
+
+function PawIcon({ size = 16, color = '#FF6FAB' }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+      <circle cx="8" cy="9" r="2.2"/><circle cx="16" cy="9" r="2.2"/>
+      <circle cx="5" cy="14" r="1.8"/><circle cx="19" cy="14" r="1.8"/>
+      <ellipse cx="12" cy="17" rx="4.5" ry="3.5"/>
+    </svg>
+  )
+}
+
+function computeNextOccurrence(r) {
+  if (!r.startDate) return null
+  const [sy,sm,sd] = r.startDate.split('-').map(Number)
+  const startDate = new Date(sy, sm-1, sd)
+  startDate.setHours(0,0,0,0)
+  let candidate
+  if (!r.lastProcessed) {
+    candidate = new Date(startDate)
+    if (r.frequency === 'monthly') {
+      const targetDay = r.day||1
+      candidate.setDate(1)
+      const lastDay = new Date(candidate.getFullYear(), candidate.getMonth()+1, 0).getDate()
+      candidate.setDate(Math.min(targetDay, lastDay))
+      if (candidate < startDate) {
+        candidate.setMonth(candidate.getMonth()+1)
+        candidate.setDate(1)
+        const ld = new Date(candidate.getFullYear(), candidate.getMonth()+1, 0).getDate()
+        candidate.setDate(Math.min(targetDay, ld))
+      }
+    } else {
+      const diff = ((r.day??1) - candidate.getDay() + 7) % 7
+      candidate.setDate(candidate.getDate() + diff)
+    }
+  } else {
+    const [ly,lm,ld] = r.lastProcessed.split('-').map(Number)
+    candidate = new Date(ly, lm-1, ld)
+    candidate.setHours(0,0,0,0)
+    if (r.frequency === 'monthly') {
+      const targetDay = r.day||candidate.getDate()
+      candidate.setMonth(candidate.getMonth()+1)
+      candidate.setDate(1)
+      const lastDay = new Date(candidate.getFullYear(), candidate.getMonth()+1, 0).getDate()
+      candidate.setDate(Math.min(targetDay, lastDay))
+    } else { candidate.setDate(candidate.getDate()+7) }
+  }
+  return candidate
+}
+
+function processRecurringItems(transactions, recurring) {
+  const today = new Date(); today.setHours(23,59,59,999)
+  const newTxns = []; let changed = false
+  const updatedRecurring = recurring.map(r => {
+    if (!r.active) return r
+    const rr = {...r}; let next = computeNextOccurrence(rr); let safety = 100
+    while (next && next <= today && safety-- > 0) {
+      newTxns.push({
+        id: `r_${rr.id}_${next.toISOString().slice(0,10)}_${Math.random().toString(36).slice(2,8)}`,
+        type:rr.type, categoryId:rr.categoryId, categoryLabel:rr.categoryLabel,
+        emoji:rr.emoji, color:rr.color, amount:rr.amount, note:rr.note,
+        date:next.toISOString(), recurringId:rr.id,
+      })
+      rr.lastProcessed = next.toISOString().slice(0,10); changed = true; next = computeNextOccurrence(rr)
+    }
+    return rr
+  })
+  const merged = [...newTxns,...transactions].sort((a,b) => b.date.localeCompare(a.date))
+  return { txns:merged, recurring:updatedRecurring, changed }
+}
+
+function LuckyMeow() {
+  const [transactions,setTransactions]=useState([])
+  const [budgets,setBudgets]=useState({})
+  const [recurring,setRecurring]=useState([])
+  const [templates,setTemplates]=useState([])
+  const [loading,setLoading]=useState(true)
+  const [activeTab,setActiveTab]=useState('home')
+  const [selectedMonth,setSelectedMonth]=useState(()=>new Date().toISOString().slice(0,7))
+  const [showForm,setShowForm]=useState(false)
+  const [addMode,setAddMode]=useState('manual')
+  const [formType,setFormType]=useState('expense')
+  const [formCategory,setFormCategory]=useState('food')
+  const [formAmount,setFormAmount]=useState('')
+  const [formNote,setFormNote]=useState('')
+  const [saveAsTemplate,setSaveAsTemplate]=useState(false)
+  const [slipText,setSlipText]=useState('')
+  const [slipParsing,setSlipParsing]=useState(false)
+  const [slipResult,setSlipResult]=useState(null)
+  const [slipError,setSlipError]=useState('')
+  // Image OCR
+  const [imgB64,setImgB64]=useState('')
+  const [imgMime,setImgMime]=useState('image/jpeg')
+  const [imgPreview,setImgPreview]=useState('')
+  const [imgParsing,setImgParsing]=useState(false)
+  const [imgResult,setImgResult]=useState(null)
+  const [imgError,setImgError]=useState('')
+  const [showRecurringMgr,setShowRecurringMgr]=useState(false)
+  const [usedId,setUsedId]=useState(null)
+  const [editingTxn,setEditingTxn]=useState(null)
+  const [insightText,setInsightText]=useState('')
+  const [insightLoading,setInsightLoading]=useState(false)
+  const [insightError,setInsightError]=useState('')
+  const [showInsight,setShowInsight]=useState(false)
+  // Accounts
+  const [accounts,setAccounts]=useState(DEFAULT_ACCOUNTS)
+  const [formAccount,setFormAccount]=useState('cash')
+  const [selectedAccount,setSelectedAccount]=useState('all')
+  const [showAccountMgr,setShowAccountMgr]=useState(false)
+  // Savings Goal
+  const [savingsGoal,setSavingsGoal]=useState(0)
+  const [showGoalModal,setShowGoalModal]=useState(false)
+  // Search & Filter
+  const [searchQuery,setSearchQuery]=useState('')
+  const [filterType,setFilterType]=useState('all')
+
+  useEffect(()=>{
+    (async()=>{
+      let txns=[],recs=[]
+      try{ const r=await window.storage.get('meow_transactions').catch(()=>null); if(r?.value) txns=JSON.parse(r.value) }catch(e){}
+      try{ const r=await window.storage.get('meow_budgets').catch(()=>null); if(r?.value) setBudgets(JSON.parse(r.value)) }catch(e){}
+      try{ const r=await window.storage.get('meow_recurring').catch(()=>null); if(r?.value) recs=JSON.parse(r.value) }catch(e){}
+      try{ const r=await window.storage.get('meow_templates').catch(()=>null); if(r?.value) setTemplates(JSON.parse(r.value)) }catch(e){}
+      try{ const r=await window.storage.get('meow_accounts').catch(()=>null); if(r?.value) setAccounts(JSON.parse(r.value)) }catch(e){}
+      try{ const r=await window.storage.get('meow_goal').catch(()=>null); if(r?.value) setSavingsGoal(JSON.parse(r.value)) }catch(e){}
+      const result=processRecurringItems(txns,recs)
+      setTransactions(result.txns); setRecurring(result.recurring); setLoading(false)
+      if(result.changed){
+        window.storage.set('meow_transactions',JSON.stringify(result.txns)).catch(()=>{})
+        window.storage.set('meow_recurring',JSON.stringify(result.recurring)).catch(()=>{})
+      }
+    })()
+  },[])
+
+  const persist = async(key,val,setter) => { setter(val); try{ await window.storage.set(key,JSON.stringify(val)) }catch(e){console.error(e)} }
+  const persistTxns = l => persist('meow_transactions',l,setTransactions)
+  const persistBudgets = o => persist('meow_budgets',o,setBudgets)
+  const persistRecurring = l => persist('meow_recurring',l,setRecurring)
+  const persistTemplates = l => persist('meow_templates',l,setTemplates)
+  const persistAccounts = l => persist('meow_accounts',l,setAccounts)
+  const persistGoal = v => persist('meow_goal',v,setSavingsGoal)
+
+  function addTxn(){
+    const amt=parseFloat(formAmount); if(!amt||amt<=0) return
+    const cats=formType==='income'?INCOME_CATS:EXPENSE_CATS
+    const cat=cats.find(c=>c.id===formCategory)||cats[0]
+    if(editingTxn){
+      // Edit mode — update in place, keep original date
+      const updated=transactions.map(t=>t.id===editingTxn.id
+        ?{...t,type:formType,categoryId:cat.id,categoryLabel:cat.label,emoji:cat.emoji,color:cat.color,amount:amt,note:formNote.trim()}
+        :t)
+      persistTxns(updated); setEditingTxn(null)
+    } else {
+      // Add mode
+      const id=Date.now().toString()+Math.random().toString(36).slice(2,5)
+      const newTxn={id,type:formType,categoryId:cat.id,categoryLabel:cat.label,emoji:cat.emoji,color:cat.color,amount:amt,note:formNote.trim(),date:new Date().toISOString(),accountId:formAccount}
+      persistTxns([newTxn,...transactions])
+      if(saveAsTemplate){
+        const tpl={id:'t_'+id,type:formType,categoryId:cat.id,categoryLabel:cat.label,emoji:cat.emoji,color:cat.color,amount:amt,note:formNote.trim()}
+        persistTemplates([tpl,...templates])
+      }
+    }
+    setFormAmount(''); setFormNote(''); setShowForm(false); setSaveAsTemplate(false)
+  }
+
+  function deleteTxn(id){ persistTxns(transactions.filter(t=>t.id!==id)) }
+
+  function useTemplate(t){
+    const newTxn={id:Date.now().toString()+Math.random().toString(36).slice(2,5),type:t.type,categoryId:t.categoryId,categoryLabel:t.categoryLabel,emoji:t.emoji,color:t.color,amount:t.amount,note:t.note,date:new Date().toISOString()}
+    persistTxns([newTxn,...transactions])
+    setUsedId(t.id); setTimeout(()=>setUsedId(null),900)
+  }
+  function deleteTemplate(id){ persistTemplates(templates.filter(t=>t.id!==id)) }
+
+  function startEditTxn(t){
+    setEditingTxn(t)
+    setFormType(t.type); setFormCategory(t.categoryId)
+    setFormAmount(String(t.amount)); setFormNote(t.note||'')
+    setFormAccount(t.accountId||'cash')
+    setAddMode('manual'); setSaveAsTemplate(false)
+    setShowForm(true)
+  }
+
+  async function getInsights(){
+    setInsightLoading(true); setInsightError(''); setInsightText(''); setShowInsight(true)
+    try{
+      const [y,m]=selectedMonth.split('-').map(Number)
+      const mName=THAI_MONTHS_LONG[m-1]+' '+(y+543)
+      const monthTxns=transactions.filter(t=>t.date.slice(0,7)===selectedMonth)
+      let inc=0,exp=0; const byCat={}
+      monthTxns.forEach(t=>{ if(t.type==='income') inc+=t.amount; else{ exp+=t.amount; byCat[t.categoryLabel]=(byCat[t.categoryLabel]||0)+t.amount }})
+      const prevDate=new Date(y,m-2,1)
+      const prevM=`${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,'0')}`
+      let prevExp=0; transactions.filter(t=>t.date.slice(0,7)===prevM&&t.type==='expense').forEach(t=>prevExp+=t.amount)
+      const topCats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>`${k} ฿${v.toLocaleString()}`).join(', ')
+      const savingRate=inc>0?Math.round(((inc-exp)/inc)*100):0
+      const expDiff=prevExp>0?Math.round(((exp-prevExp)/prevExp)*100):null
+
+      const prompt=`คุณเป็นผู้ช่วยการเงินส่วนตัวที่น่ารักและฉลาด ชื่อเหมียว วิเคราะห์ข้อมูลการเงินประจำเดือนนี้
+      
+ข้อมูลเดือน${mName}:
+- รายรับ: ฿${inc.toLocaleString()} | รายจ่าย: ฿${exp.toLocaleString()} | คงเหลือ: ฿${(inc-exp).toLocaleString()}
+- อัตราการออม: ${savingRate}%
+${expDiff!==null?`- รายจ่ายเทียบเดือนก่อน: ${expDiff>0?'+':''}${expDiff}%`:''} 
+- หมวดที่ใช้มากสุด: ${topCats||'(ยังไม่มีข้อมูล)'}
+- จำนวนรายการ: ${monthTxns.length} รายการ
+
+วิเคราะห์ใน 3 ส่วนสั้นๆ พร้อม emoji ให้น่าอ่าน:
+1. 📊 ภาพรวมสุขภาพการเงิน
+2. 🔍 สิ่งที่น่าสังเกต (trend หรือรูปแบบที่เห็น)
+3. 💡 คำแนะนำ 1-2 ข้อที่ทำได้จริง
+ใช้ภาษาไทยเป็นกันเอง ตรงไปตรงมา ไม่เกิน 180 คำ`
+
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:600,messages:[{role:"user",content:prompt}]})})
+      if(!res.ok) throw new Error('api')
+      const data=await res.json()
+      setInsightText(data.content.map(c=>c.text||'').join('').trim())
+    }catch(e){console.error(e);setInsightError('วิเคราะห์ไม่ได้ตอนนี้ ลองใหม่อีกครั้งน้า~')}
+    setInsightLoading(false)
+  }
+
+  function exportCSV(){
+    const rows=[['วันที่','ประเภท','หมวด','จำนวน (฿)','บันทึก']]
+    transactions.forEach(t=>{
+      const d=new Date(t.date)
+      rows.push([`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()+543}`,t.type==='income'?'รายรับ':'รายจ่าย',t.categoryLabel,t.amount,t.note||''])
+    })
+    const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n')
+    const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'})
+    const url=URL.createObjectURL(blob)
+    const a=document.createElement('a'); a.href=url; a.download=`LuckyMeow_${selectedMonth}.csv`; a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function addTxnDirect(data){
+    const id=Date.now().toString()+Math.random().toString(36).slice(2,5)
+    const newTxn={id,date:new Date().toISOString(),accountId:'cash',...data}
+    persistTxns([newTxn,...transactions])
+  }
+  function setBudget(catId,amount){
+    const next={...budgets}; if(amount>0) next[catId]=amount; else delete next[catId]; persistBudgets(next)
+  }
+  function addRecurringItem(item){
+    const newList=[item,...recurring]; const result=processRecurringItems(transactions,newList)
+    persistTxns(result.txns); persistRecurring(result.recurring)
+  }
+  function deleteRecurring(id){ persistRecurring(recurring.filter(r=>r.id!==id)) }
+  function toggleRecurring(id){
+    const newList=recurring.map(r=>r.id===id?{...r,active:!r.active}:r)
+    const result=processRecurringItems(transactions,newList); persistTxns(result.txns); persistRecurring(result.recurring)
+  }
+  function changeFormType(t){ setFormType(t); setFormCategory(t==='income'?'salary':'food') }
+  function closeForm(){
+    setShowForm(false); setEditingTxn(null); setFormAccount('cash')
+    setSlipText(''); setSlipResult(null); setSlipError('')
+    setImgB64(''); setImgPreview(''); setImgResult(null); setImgError('')
+    setAddMode('manual'); setSaveAsTemplate(false)
+  }
+
+  function handleImageUpload(e){
+    const file=e.target.files?.[0]; if(!file) return
+    setImgMime(file.type||'image/jpeg')
+    setImgPreview(URL.createObjectURL(file))
+    setImgResult(null); setImgError('')
+    const reader=new FileReader()
+    reader.onload=ev=>setImgB64(ev.target.result.split(',')[1])
+    reader.readAsDataURL(file)
+  }
+
+  async function parseSlipImage(){
+    if(!imgB64) return
+    setImgParsing(true); setImgError(''); setImgResult(null)
+    try{
+      const prompt=`You are a Thai bank slip OCR parser. Read this slip image carefully and extract transaction info.\n\nCategories:\nINCOME: salary,bonus,freelance,invest,gift,other_in\nEXPENSE: food,transport,home,shopping,fun,health,edu,other_ex\n\nReturn ONLY JSON (no markdown):\n{"type":"income"|"expense","categoryId":"<id>","amount":<number>,"note":"<Thai max 50 chars>","confidence":"high"|"medium"|"low"}\n\nRules:\n- DEBIT/โอน/ชำระ/จ่าย → expense; CREDIT/ได้รับ/เงินเข้า → income\n- 7-Eleven/Lotus/CP→shopping; Grab/BTS/MRT→transport; ร้านอาหาร/foodpanda/LINE MAN→food; โรงพยาบาล→health; Netflix/Spotify→fun; ค่าน้ำ/ค่าไฟ/ค่าเช่า/AIS/True→home\n- note: merchant or recipient name in Thai\n- Extract the exact amount shown in the slip`
+      const res=await fetch("https://api.anthropic.com/v1/messages",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          model:"claude-sonnet-4-20250514",max_tokens:600,
+          messages:[{role:"user",content:[
+            {type:"image",source:{type:"base64",media_type:imgMime,data:imgB64}},
+            {type:"text",text:prompt}
+          ]}]
+        })
+      })
+      if(!res.ok) throw new Error('api')
+      const data=await res.json()
+      const txt=data.content.map(c=>c.text||'').join('').trim().replace(/```json|```/g,'').trim()
+      const parsed=JSON.parse(txt)
+      if(!parsed.type||!parsed.categoryId||typeof parsed.amount!=='number') throw new Error('invalid')
+      const cats=parsed.type==='income'?INCOME_CATS:EXPENSE_CATS
+      if(!cats.find(c=>c.id===parsed.categoryId)) parsed.categoryId=parsed.type==='income'?'other_in':'other_ex'
+      setImgResult(parsed)
+    }catch(e){console.error(e);setImgError('อ่านรูปไม่ได้ ลองถ่ายให้ชัดขึ้น หรือใช้โหมดวางข้อความแทนน้า~')}
+    setImgParsing(false)
+  }
+
+  function applyImgResult(){
+    if(!imgResult) return
+    setFormType(imgResult.type); setFormCategory(imgResult.categoryId)
+    setFormAmount(String(imgResult.amount)); setFormNote(imgResult.note||'')
+    setAddMode('manual')
+    setImgB64(''); setImgPreview(''); setImgResult(null); setImgError('')
+  }
+
+  async function parseSlip(){
+    if(!slipText.trim()) return
+    setSlipParsing(true); setSlipError(''); setSlipResult(null)
+    try{
+      const prompt=`You are a Thai bank slip parser. Extract transaction details.\n\nSlip:\n"""\n${slipText}\n"""\n\nCategories:\nINCOME: salary,bonus,freelance,invest,gift,other_in\nEXPENSE: food,transport,home,shopping,fun,health,edu,other_ex\n\nReturn ONLY JSON: {"type":"income"|"expense","categoryId":"<id>","amount":<number>,"note":"<Thai max 50 chars>","confidence":"high"|"medium"|"low"}\n\nRules:\n- โอน/ชำระ/จ่าย → expense; ได้รับ/เงินเข้า → income\n- 7-Eleven/Lotus/CP→shopping; Grab/BTS/MRT→transport; ร้านอาหาร/foodpanda/LINE MAN→food; โรงพยาบาล/ร้านยา→health; Netflix/Spotify→fun; ค่าน้ำ/ค่าไฟ/ค่าเช่า/AIS/True→home`
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:500,messages:[{role:"user",content:prompt}]})})
+      if(!res.ok) throw new Error('api')
+      const data=await res.json()
+      const txt=data.content.map(c=>c.text||'').join('').trim().replace(/```json|```/g,'').trim()
+      const parsed=JSON.parse(txt)
+      if(!parsed.type||!parsed.categoryId||typeof parsed.amount!=='number') throw new Error('invalid')
+      const cats=parsed.type==='income'?INCOME_CATS:EXPENSE_CATS
+      if(!cats.find(c=>c.id===parsed.categoryId)) parsed.categoryId=parsed.type==='income'?'other_in':'other_ex'
+      setSlipResult(parsed)
+    }catch(e){ console.error(e); setSlipError('อ่านสลิปไม่ได้ ลองวางข้อมูลที่ชัดเจนกว่านี้ดูน้า~') }
+    setSlipParsing(false)
+  }
+
+  function applySlipResult(){
+    if(!slipResult) return
+    setFormType(slipResult.type); setFormCategory(slipResult.categoryId)
+    setFormAmount(String(slipResult.amount)); setFormNote(slipResult.note||'')
+    setAddMode('manual'); setSlipText(''); setSlipResult(null); setSlipError('')
+  }
+
+  const fmt=n=>new Intl.NumberFormat('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)
+  const fmtShort=n=>Math.abs(n)>=1000?new Intl.NumberFormat('th-TH',{maximumFractionDigits:1}).format(n/1000)+'k':new Intl.NumberFormat('th-TH').format(n)
+
+  const currentMonthTxns=useMemo(()=>transactions.filter(t=>t.date.slice(0,7)===selectedMonth),[transactions,selectedMonth])
+
+  // Account balances across ALL time (total balance per account)
+  const accountBalances=useMemo(()=>{
+    const map={}; accounts.forEach(a=>map[a.id]=0)
+    transactions.forEach(t=>{ const aid=t.accountId||'cash'; if(map[aid]!==undefined) map[aid]+=(t.type==='income'?t.amount:-t.amount) })
+    return map
+  },[transactions,accounts])
+
+  // Filtered txns for current month (account + type + search)
+  const filteredTxns=useMemo(()=>{
+    return currentMonthTxns.filter(t=>{
+      const accOk=selectedAccount==='all'||(t.accountId||'cash')===selectedAccount
+      const typeOk=filterType==='all'||t.type===filterType
+      const q=searchQuery.trim().toLowerCase()
+      const searchOk=!q||t.note?.toLowerCase().includes(q)||t.categoryLabel?.toLowerCase().includes(q)
+      return accOk&&typeOk&&searchOk
+    })
+  },[currentMonthTxns,selectedAccount,filterType,searchQuery])
+
+  const monthTotals=useMemo(()=>{let i=0,e=0;filteredTxns.forEach(t=>t.type==='income'?i+=t.amount:e+=t.amount);return{income:i,expense:e,net:i-e}},[filteredTxns])
+  const expensePieData=useMemo(()=>{
+    const map={};filteredTxns.filter(t=>t.type==='expense').forEach(t=>map[t.categoryId]=(map[t.categoryId]||0)+t.amount)
+    return Object.entries(map).map(([id,value])=>{const cat=EXPENSE_CATS.find(c=>c.id===id);return{id,name:cat?.label||id,emoji:cat?.emoji,value,color:cat?.color||'#B8B8B8'}}).sort((a,b)=>b.value-a.value)
+  },[filteredTxns])
+  const monthlySummaries=useMemo(()=>{
+    const map={};transactions.forEach(t=>{const k=t.date.slice(0,7);if(!map[k])map[k]={income:0,expense:0};t.type==='income'?map[k].income+=t.amount:map[k].expense+=t.amount})
+    return Object.entries(map).sort((a,b)=>b[0].localeCompare(a[0])).map(([month,d])=>({month,...d,net:d.income-d.expense}))
+  },[transactions])
+  const budgetStatus=useMemo(()=>EXPENSE_CATS.map(cat=>{
+    const spent=filteredTxns.filter(t=>t.type==='expense'&&t.categoryId===cat.id).reduce((s,t)=>s+t.amount,0)
+    const budget=budgets[cat.id]||0; const pct=budget>0?(spent/budget)*100:0; return{...cat,spent,budget,pct}
+  }),[budgets,filteredTxns])
+
+  function shiftMonth(delta){const[y,m]=selectedMonth.split('-').map(Number);const d=new Date(y,m-1+delta,1);setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+
+  const [sy,sm]=selectedMonth.split('-').map(Number)
+  const monthLabel=`${THAI_MONTHS_LONG[sm-1]} ${sy+543}`
+  const isCurrentMonth=selectedMonth===new Date().toISOString().slice(0,7)
+  const activeCats=formType==='income'?INCOME_CATS:EXPENSE_CATS
+
+  const CSS=`
+    @import url('https://fonts.googleapis.com/css2?family=Mali:wght@500;600;700&family=Quicksand:wght@400;500;600;700&display=swap');
+    .df{font-family:'Mali','Quicksand',system-ui,sans-serif;}
+    .cs{box-shadow:0 2px 0 #4A2F6E,0 4px 16px rgba(0,0,0,0.4);}
+    .csl{box-shadow:0 4px 0 #4A2F6E,0 8px 24px rgba(0,0,0,0.5);}
+    .gs{box-shadow:0 3px 0 #00B380,0 5px 14px rgba(0,229,160,0.3);}
+    .ps{box-shadow:0 3px 0 #C2106F,0 5px 14px rgba(255,20,147,0.3);}
+    .bp:active{transform:translateY(1px);}
+    @keyframes fl{0%,100%{transform:translateY(0) rotate(-1deg);}50%{transform:translateY(-4px) rotate(1deg);}}.fl{animation:fl 4s ease-in-out infinite;}
+    @keyframes pg{0%{box-shadow:0 0 0 0 rgba(0,229,160,0.7);}100%{box-shadow:0 0 0 10px rgba(0,229,160,0);}}.pg{animation:pg 0.6s ease-out;}
+    .sh::-webkit-scrollbar{display:none;}.sh{-ms-overflow-style:none;scrollbar-width:none;}
+    input::placeholder,textarea::placeholder{color:#7A5A99;}
+    .starbg{background-image:radial-gradient(circle at 15% 20%,rgba(255,111,171,0.10) 8px,transparent 9px),radial-gradient(circle at 80% 40%,rgba(0,229,160,0.08) 6px,transparent 7px),radial-gradient(circle at 40% 75%,rgba(183,155,232,0.08) 10px,transparent 11px);background-size:260px 260px;}
+  `
+
+  return (
+    <div className="min-h-screen w-full pb-24" style={{background:'linear-gradient(180deg,#1A0B2E 0%,#2D1B4E 60%,#1F0E36 100%)',fontFamily:"'Quicksand',system-ui,sans-serif",color:'#FFF'}}>
+      <style>{CSS}</style>
+      <div className="absolute inset-0 starbg pointer-events-none"/>
+      <div className="relative max-w-2xl mx-auto px-4 pt-6">
+        <header className="flex items-center gap-3 mb-5">
+          <div className="fl"><CatMascot size={68}/></div>
+          <div>
+            <h1 className="df text-2xl font-bold">Lucky<span style={{color:'#FF6FAB'}}>Meow</span></h1>
+            <p className="text-xs font-semibold" style={{color:'#C9B0DD'}}>เหมียวช่วยจดเงินให้ 🔔</p>
+          </div>
+        </header>
+        {loading?(
+          <div className="rounded-3xl p-12 text-center cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+            <p style={{color:'#C9B0DD'}} className="font-semibold">กำลังโหลด... 🐈</p>
+          </div>
+        ):(
+          <>
+            {activeTab==='home'&&<HomeView monthLabel={monthLabel} monthTotals={monthTotals} filteredTxns={filteredTxns} onDelete={deleteTxn} onEdit={startEditTxn} fmt={fmt} onShiftMonth={shiftMonth} isCurrentMonth={isCurrentMonth} recurring={recurring} onOpenRecurring={()=>setShowRecurringMgr(true)} templates={templates} onUseTemplate={useTemplate} onDeleteTemplate={deleteTemplate} onOpenAdd={()=>setShowForm(true)} usedId={usedId} accounts={accounts} accountBalances={accountBalances} selectedAccount={selectedAccount} onSelectAccount={setSelectedAccount} savingsGoal={savingsGoal} onOpenGoal={()=>setShowGoalModal(true)} searchQuery={searchQuery} onSearchChange={setSearchQuery} filterType={filterType} onFilterType={setFilterType} onOpenAccountMgr={()=>setShowAccountMgr(true)}/>}
+            {activeTab==='stats'&&<StatsView monthLabel={monthLabel} monthTotals={monthTotals} expensePieData={expensePieData} monthlySummaries={monthlySummaries} onShiftMonth={shiftMonth} isCurrentMonth={isCurrentMonth} fmt={fmt} fmtShort={fmtShort} onPickMonth={setSelectedMonth} onGetInsights={getInsights} onExportCSV={exportCSV}/>}
+            {activeTab==='budget'&&<BudgetView monthLabel={monthLabel} budgetStatus={budgetStatus} onSetBudget={setBudget} fmt={fmt}/>}
+            {activeTab==='tools'&&<ToolsView transactions={transactions} fmt={fmt} fmtShort={fmtShort} onAddTxn={addTxnDirect} accounts={accounts} formAccount={formAccount}/>}
+          </>
+        )}
+      </div>
+
+      {showForm&&(
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4" style={{background:'rgba(0,0,0,0.75)'}}>
+          <div className="rounded-3xl p-5 w-full max-w-md csl max-h-[92vh] overflow-y-auto sh" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="df text-xl font-bold">{editingTxn?'แก้ไขรายการ ✏️':'เพิ่มรายการ 🐾'}</h2>
+              <button onClick={closeForm} className="p-1.5 rounded-full" style={{background:'#3D2658'}}><X size={18}/></button>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 mb-4">
+              <button onClick={()=>setAddMode('manual')} className="py-2 rounded-2xl font-bold text-[11px] transition-all" style={{background:addMode==='manual'?'#3D2658':'transparent',color:addMode==='manual'?'#FF6FAB':'#9B7FB8',border:addMode==='manual'?'2px solid #FF6FAB':'2px solid #4A2F6E'}}>🐾 กรอกเอง</button>
+              <button onClick={()=>setAddMode('slip')} className="py-2 rounded-2xl font-bold text-[11px] transition-all" style={{background:addMode==='slip'?'#3D2658':'transparent',color:addMode==='slip'?'#00E5A0':'#9B7FB8',border:addMode==='slip'?'2px solid #00E5A0':'2px solid #4A2F6E'}}>🤖 วางสลิป</button>
+              <button onClick={()=>setAddMode('image')} className="py-2 rounded-2xl font-bold text-[11px] transition-all" style={{background:addMode==='image'?'#3D2658':'transparent',color:addMode==='image'?'#FFD66B':'#9B7FB8',border:addMode==='image'?'2px solid #FFD66B':'2px solid #4A2F6E'}}>📷 รูปสลิป</button>
+            </div>
+            {addMode==='image'?(
+              <div>
+                <p className="text-xs font-semibold mb-3 leading-relaxed" style={{color:'#C9B0DD'}}>📷 ถ่ายรูปหรืออัพโหลดสลิปธนาคาร เหมียวจะอ่านให้~ 🐾</p>
+                <label className="block cursor-pointer mb-3">
+                  <input type="file" accept="image/*" capture="environment" onChange={handleImageUpload} className="hidden"/>
+                  {imgPreview?(
+                    <div className="relative rounded-2xl overflow-hidden" style={{border:'2px solid #FFD66B'}}>
+                      <img src={imgPreview} alt="slip preview" className="w-full" style={{maxHeight:220,objectFit:'contain',background:'#1A0B2E'}}/>
+                      <div className="absolute bottom-0 left-0 right-0 py-2 text-center text-xs font-bold" style={{background:'rgba(0,0,0,0.6)',color:'#FFD66B'}}>📷 แตะเพื่อเปลี่ยนรูป</div>
+                    </div>
+                  ):(
+                    <div className="rounded-2xl p-8 text-center transition-all hover:opacity-80" style={{border:'2px dashed #4A2F6E',background:'#1A0B2E'}}>
+                      <div className="text-5xl mb-3">📷</div>
+                      <div className="font-bold text-sm mb-1">แตะเพื่อเลือกรูปหรือถ่ายภาพ</div>
+                      <div className="text-[11px]" style={{color:'#9B7FB8'}}>รองรับ JPG, PNG — สลิปต้องชัดและอ่านได้</div>
+                    </div>
+                  )}
+                </label>
+                {imgError&&<div className="p-3 rounded-2xl mb-3 text-xs font-semibold flex items-start gap-2" style={{background:'#4A1F2D',color:'#FF7B9B'}}><span className="text-base">😿</span><span className="pt-0.5">{imgError}</span></div>}
+                {imgResult&&(()=>{
+                  const cats=imgResult.type==='income'?INCOME_CATS:EXPENSE_CATS
+                  const cat=cats.find(c=>c.id===imgResult.categoryId)||cats[cats.length-1]
+                  const cc=imgResult.confidence==='high'?'#00E5A0':imgResult.confidence==='medium'?'#FFD66B':'#FF6FAB'
+                  const cl=imgResult.confidence==='high'?'✓ มั่นใจมาก':imgResult.confidence==='medium'?'~ พอใช้ได้':'? ไม่แน่ใจ'
+                  return(
+                    <div className="p-3 rounded-2xl mb-3" style={{background:'#1F4A3D',border:'2px solid #00E5A0'}}>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-xs font-bold" style={{color:'#5FF0C2'}}>✨ เหมียวอ่านได้แล้ว!</p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style={{background:cc}}>{cl}</span>
+                      </div>
+                      <div className="flex items-center gap-3 mb-3 p-2 rounded-xl" style={{background:'#2A1640'}}>
+                        <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:(cat?.color||'#FF6FAB')+'33'}}>{cat?.emoji||'🐾'}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-bold text-sm">{cat?.label}<span className="text-[10px] font-medium ml-1" style={{color:'#C9B0DD'}}>({imgResult.type==='income'?'รายรับ':'รายจ่าย'})</span></div>
+                          {imgResult.note&&<div className="text-xs truncate" style={{color:'#C9B0DD'}}>{imgResult.note}</div>}
+                        </div>
+                        <div className="df font-bold text-base whitespace-nowrap" style={{color:imgResult.type==='income'?'#00E5A0':'#FF6FAB'}}>{imgResult.type==='income'?'+':'−'}฿{fmt(imgResult.amount)}</div>
+                      </div>
+                      <button onClick={applyImgResult} className="w-full py-2.5 rounded-xl text-sm font-bold bp gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>ใช้ข้อมูลนี้ + แก้ไขก่อนบันทึก →</button>
+                    </div>
+                  )
+                })()}
+                <button onClick={parseSlipImage} disabled={!imgB64||imgParsing} className="w-full py-3.5 rounded-2xl font-bold df text-base bp disabled:opacity-40" style={{background:'#FFD66B',color:'#1A0B2E',boxShadow:'0 3px 0 #C4A000'}}>
+                  {imgParsing?'🤖 เหมียวกำลังอ่านรูป...':(imgResult?'🤖 อ่านอีกครั้ง':'🤖 ให้เหมียวอ่านรูป')}
+                </button>
+              </div>
+            ):addMode==='slip'?(
+              <div>
+                <p className="text-xs font-semibold mb-2 leading-relaxed" style={{color:'#C9B0DD'}}>📋 วางข้อความสลิปจากแอปธนาคาร เหมียวจะอ่านให้~</p>
+                <textarea value={slipText} onChange={e=>{setSlipText(e.target.value);setSlipError('');setSlipResult(null)}} placeholder={'K PLUS\nโอนเงินสำเร็จ\nไปยัง 7-Eleven\nจำนวน 89.00 บาท'} rows={6} className="w-full px-4 py-3 rounded-2xl text-sm focus:outline-none mb-3 leading-relaxed" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FFF'}}/>
+                {slipError&&<div className="p-3 rounded-2xl mb-3 text-xs font-semibold flex items-start gap-2" style={{background:'#4A1F2D',color:'#FF7B9B'}}><span className="text-base">😿</span><span className="pt-0.5">{slipError}</span></div>}
+                {slipResult&&(()=>{
+                  const cats=slipResult.type==='income'?INCOME_CATS:EXPENSE_CATS
+                  const cat=cats.find(c=>c.id===slipResult.categoryId)||cats[cats.length-1]
+                  const cc=slipResult.confidence==='high'?'#00E5A0':slipResult.confidence==='medium'?'#FFD66B':'#FF6FAB'
+                  const cl=slipResult.confidence==='high'?'✓ มั่นใจมาก':slipResult.confidence==='medium'?'~ พอใช้ได้':'? ไม่แน่ใจ'
+                  return(
+                    <div className="p-3 rounded-2xl mb-3" style={{background:'#1F4A3D',border:'2px solid #00E5A0'}}>
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-xs font-bold" style={{color:'#5FF0C2'}}>✨ เหมียวอ่านได้แล้ว!</p>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style={{background:cc}}>{cl}</span>
+                      </div>
+                      <div className="flex items-center gap-3 mb-3 p-2 rounded-xl" style={{background:'#2A1640'}}>
+                        <div className="w-10 h-10 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:(cat?.color||'#FF6FAB')+'33'}}>{cat?.emoji||'🐾'}</div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-bold text-sm">{cat?.label}<span className="text-[10px] font-medium ml-1" style={{color:'#C9B0DD'}}>({slipResult.type==='income'?'รายรับ':'รายจ่าย'})</span></div>
+                          {slipResult.note&&<div className="text-xs truncate" style={{color:'#C9B0DD'}}>{slipResult.note}</div>}
+                        </div>
+                        <div className="df font-bold text-base whitespace-nowrap" style={{color:slipResult.type==='income'?'#00E5A0':'#FF6FAB'}}>{slipResult.type==='income'?'+':'−'}฿{fmt(slipResult.amount)}</div>
+                      </div>
+                      <button onClick={applySlipResult} className="w-full py-2.5 rounded-xl text-sm font-bold bp gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>ใช้ข้อมูลนี้ + แก้ไขก่อนบันทึก →</button>
+                    </div>
+                  )
+                })()}
+                <button onClick={parseSlip} disabled={!slipText.trim()||slipParsing} className="w-full py-3.5 rounded-2xl font-bold df text-base bp disabled:opacity-40 transition-all" style={{background:'#00E5A0',color:'#0A2A1F',boxShadow:'0 3px 0 #00B380'}}>
+                  {slipParsing?'🤖 เหมียวกำลังอ่าน...':(slipResult?'🤖 อ่านอีกครั้ง':'🤖 ให้เหมียวอ่านสลิป')}
+                </button>
+              </div>
+            ):(
+              <>
+                <div className="grid grid-cols-2 gap-2 mb-4 p-1.5 rounded-2xl" style={{background:'#1A0B2E'}}>
+                  <button onClick={()=>changeFormType('income')} className="py-2.5 rounded-xl font-bold text-sm transition-all" style={{background:formType==='income'?'#00E5A0':'transparent',color:formType==='income'?'#0A2A1F':'#9B7FB8',boxShadow:formType==='income'?'0 2px 0 #00B380':'none'}}>+ รายรับ</button>
+                  <button onClick={()=>changeFormType('expense')} className="py-2.5 rounded-xl font-bold text-sm transition-all" style={{background:formType==='expense'?'#FF6FAB':'transparent',color:formType==='expense'?'#3D0B22':'#9B7FB8',boxShadow:formType==='expense'?'0 2px 0 #C2106F':'none'}}>− รายจ่าย</button>
+                </div>
+                <label className="block text-xs font-bold mb-2" style={{color:'#C9B0DD'}}>หมวดหมู่</label>
+                <div className="grid grid-cols-4 gap-2 mb-4">
+                  {activeCats.map(c=>{const active=formCategory===c.id;return(
+                    <button key={c.id} onClick={()=>setFormCategory(c.id)} className="p-2 rounded-2xl text-xs font-bold transition-all bp" style={{background:active?c.color:'#1A0B2E',color:active?'#1A0B2E':'#FFF',border:active?`2px solid ${c.color}`:'2px solid #4A2F6E'}}>
+                      <div className="text-xl mb-0.5">{c.emoji}</div><div className="leading-tight text-[10px]">{c.label}</div>
+                    </button>
+                  )})}
+                </div>
+                <label className="block text-xs font-bold mb-1" style={{color:'#C9B0DD'}}>จำนวน (บาท)</label>
+                <input type="number" inputMode="decimal" value={formAmount} onChange={e=>setFormAmount(e.target.value)} placeholder="0.00" autoFocus className="w-full px-4 py-3 mb-3 rounded-2xl df text-2xl font-bold focus:outline-none" style={{border:'2px solid #4A2F6E',color:formType==='income'?'#00E5A0':'#FF6FAB',background:'#1A0B2E'}}/>
+                <label className="block text-xs font-bold mb-1" style={{color:'#C9B0DD'}}>บันทึก (ไม่บังคับ)</label>
+                <input type="text" value={formNote} onChange={e=>setFormNote(e.target.value)} placeholder="เช่น ข้าวเที่ยงกับเพื่อน" maxLength={60} className="w-full px-4 py-2.5 mb-3 rounded-2xl text-sm focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FFF'}}/>
+                <label className="block text-xs font-bold mb-2" style={{color:'#C9B0DD'}}>บัญชี</label>
+                <div className="flex gap-2 overflow-x-auto pb-2 mb-3 sh">
+                  {accounts.map(a=>(
+                    <button key={a.id} onClick={()=>setFormAccount(a.id)} className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bp" style={{background:formAccount===a.id?a.color+'33':'#1A0B2E',color:formAccount===a.id?a.color:'#9B7FB8',border:formAccount===a.id?`2px solid ${a.color}`:'2px solid #4A2F6E'}}>
+                      <span>{a.emoji}</span>{a.name}
+                    </button>
+                  ))}
+                </div>
+                {!editingTxn&&(
+                  <div className="flex items-center justify-between mb-4 p-3 rounded-2xl" style={{background:'#1A0B2E',border:'2px solid #4A2F6E'}}>
+                    <div className="flex items-center gap-2">
+                      <Bookmark size={16} style={{color:'#00E5A0'}}/>
+                      <div><div className="text-xs font-bold">บันทึกเป็นตัวอย่าง</div><div className="text-[10px]" style={{color:'#9B7FB8'}}>กดครั้งเดียวเพิ่มได้อีก ⚡</div></div>
+                    </div>
+                    <button onClick={()=>setSaveAsTemplate(!saveAsTemplate)} className="relative w-11 h-6 rounded-full transition-colors" style={{background:saveAsTemplate?'#00E5A0':'#4A2F6E'}}>
+                      <div className="absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform" style={{transform:saveAsTemplate?'translateX(22px)':'translateX(2px)'}}/>
+                    </button>
+                  </div>
+                )}
+                <button onClick={addTxn} disabled={!formAmount||parseFloat(formAmount)<=0} className="w-full py-3.5 rounded-2xl font-bold df text-base bp disabled:opacity-40 gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>
+                  {editingTxn?'บันทึกการแก้ไข ✏️':'บันทึก 🐾'}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {showInsight&&<InsightModal text={insightText} loading={insightLoading} error={insightError} onClose={()=>setShowInsight(false)}/>}
+      {showAccountMgr&&<AccountManager accounts={accounts} accountBalances={accountBalances} onSave={persistAccounts} onClose={()=>setShowAccountMgr(false)} fmt={fmt}/>}
+      {showGoalModal&&<GoalModal goal={savingsGoal} net={monthTotals.net} onSave={v=>{persistGoal(v);setShowGoalModal(false)}} onClose={()=>setShowGoalModal(false)} fmt={fmt}/>}
+      {showRecurringMgr&&<RecurringManager recurring={recurring} onAdd={addRecurringItem} onDelete={deleteRecurring} onToggle={toggleRecurring} onClose={()=>setShowRecurringMgr(false)} fmt={fmt}/>}
+
+      <nav className="fixed bottom-0 left-0 right-0 z-40 pb-2">
+        <div className="max-w-2xl mx-auto px-4 pt-2">
+          <div className="rounded-3xl flex items-center justify-around p-2 csl" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+            <NavButton icon={<Home size={20}/>} label="หน้าหลัก" active={activeTab==='home'} onClick={()=>setActiveTab('home')}/>
+            <NavButton icon={<BarChart3 size={20}/>} label="สถิติ" active={activeTab==='stats'} onClick={()=>setActiveTab('stats')}/>
+            <button onClick={()=>setShowForm(true)} className="flex items-center justify-center -mt-7 rounded-full bp gs" style={{width:56,height:56,background:'#00E5A0',border:'3px solid #1A0B2E'}}>
+              <Plus size={28} color="#0A2A1F" strokeWidth={3}/>
+            </button>
+            <NavButton icon={<Target size={20}/>} label="งบ" active={activeTab==='budget'} onClick={()=>setActiveTab('budget')}/>
+            <NavButton icon={<Calculator size={20}/>} label="เครื่องมือ" active={activeTab==='tools'} onClick={()=>setActiveTab('tools')}/>
+          </div>
+        </div>
+      </nav>
+    </div>
+  )
+}
+
+function NavButton({icon,label,active,onClick}){
+  return(
+    <button onClick={onClick} className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-2xl transition-all" style={{background:active?'#3D2658':'transparent',color:active?'#FF6FAB':'#9B7FB8'}}>
+      {icon}<span className="text-[10px] font-bold">{label}</span>
+    </button>
+  )
+}
+
+function MonthSwitcher({monthLabel,onShift,isCurrentMonth}){
+  return(
+    <div className="flex items-center justify-center gap-2 mb-4">
+      <button onClick={()=>onShift(-1)} className="p-2 rounded-full cs bp" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}><ChevronLeft size={18}/></button>
+      <div className="px-5 py-2 rounded-full cs flex items-center gap-2" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <span className="df font-bold text-sm">{monthLabel}</span>
+        {isCurrentMonth&&<span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{background:'#3D2658',color:'#00E5A0'}}>เดือนนี้</span>}
+      </div>
+      <button onClick={()=>onShift(1)} className="p-2 rounded-full cs bp" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}><ChevronRight size={18}/></button>
+    </div>
+  )
+}
+
+function HomeView({monthLabel,monthTotals,filteredTxns,onDelete,onEdit,fmt,onShiftMonth,isCurrentMonth,recurring,onOpenRecurring,templates,onUseTemplate,onDeleteTemplate,onOpenAdd,usedId,accounts,accountBalances,selectedAccount,onSelectAccount,savingsGoal,onOpenGoal,searchQuery,onSearchChange,filterType,onFilterType,onOpenAccountMgr}){
+  const activeRecurring=(recurring||[]).filter(r=>r.active).length
+  const goalPct=savingsGoal>0?Math.min((monthTotals.net/savingsGoal)*100,100):0
+  const fmtShort=n=>Math.abs(n)>=1000?new Intl.NumberFormat('th-TH',{maximumFractionDigits:1}).format(n/1000)+'k':new Intl.NumberFormat('th-TH').format(n)
+  return(
+    <>
+      <MonthSwitcher monthLabel={monthLabel} onShift={onShiftMonth} isCurrentMonth={isCurrentMonth}/>
+
+      {/* Net balance hero */}
+      <div className="rounded-3xl p-5 mb-3 csl relative overflow-hidden" style={{background:'linear-gradient(135deg,#FF1493 0%,#FF6FAB 100%)',border:'2px solid #C2106F'}}>
+        <div className="absolute -right-6 -bottom-4 opacity-20"><CatMascot size={120}/></div>
+        <div className="relative">
+          <div className="flex items-center gap-1.5 mb-1"><Wallet size={16} color="white"/><span className="text-xs font-bold text-white/90">คงเหลือเดือนนี้{selectedAccount!=='all'&&` · ${accounts.find(a=>a.id===selectedAccount)?.name||''}`}</span></div>
+          <p className="df text-3xl sm:text-4xl font-bold text-white">{monthTotals.net>=0?'+':''}฿{fmt(monthTotals.net)}</p>
+          <span className="inline-block mt-2 text-[11px] font-bold px-3 py-1 rounded-full bg-white" style={{color:'#FF1493'}}>{monthTotals.net>0?'🐟 เหลือใช้':monthTotals.net<0?'😿 ขาดดุล':'✨ พอดี'}</span>
+        </div>
+      </div>
+
+      {/* Income / Expense cards */}
+      <div className="grid grid-cols-2 gap-3 mb-3">
+        <div className="rounded-3xl p-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+          <div className="flex items-center gap-1.5 mb-1"><TrendingUp size={14} style={{color:'#00E5A0'}}/><span className="text-xs font-bold" style={{color:'#C9B0DD'}}>รายรับ</span></div>
+          <p className="df text-xl font-bold" style={{color:'#00E5A0'}}>฿{fmt(monthTotals.income)}</p>
+        </div>
+        <div className="rounded-3xl p-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+          <div className="flex items-center gap-1.5 mb-1"><TrendingDown size={14} style={{color:'#FF6FAB'}}/><span className="text-xs font-bold" style={{color:'#C9B0DD'}}>รายจ่าย</span></div>
+          <p className="df text-xl font-bold" style={{color:'#FF6FAB'}}>฿{fmt(monthTotals.expense)}</p>
+        </div>
+      </div>
+
+      {/* Account cards */}
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-2 px-1">
+          <span className="df text-xs font-bold flex items-center gap-1" style={{color:'#C9B0DD'}}>🏦 บัญชี</span>
+          <button onClick={onOpenAccountMgr} className="text-[10px] font-bold px-2 py-1 rounded-full bp" style={{background:'#3D2658',color:'#C9B0DD'}}>⚙️ จัดการ</button>
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-2 sh">
+          <button onClick={()=>onSelectAccount('all')} className="flex-shrink-0 px-4 py-2.5 rounded-2xl text-xs font-bold bp cs" style={{background:selectedAccount==='all'?'#FF6FAB':'#2A1640',color:selectedAccount==='all'?'white':'#C9B0DD',border:selectedAccount==='all'?'2px solid #FF1493':'2px solid #4A2F6E',minWidth:72}}>
+            🐾 ทั้งหมด
+          </button>
+          {accounts.map(a=>{
+            const bal=accountBalances[a.id]||0; const active=selectedAccount===a.id
+            return(
+              <button key={a.id} onClick={()=>onSelectAccount(active?'all':a.id)} className="flex-shrink-0 rounded-2xl p-3 text-left bp cs" style={{background:active?a.color+'33':'#2A1640',border:active?`2px solid ${a.color}`:'2px solid #4A2F6E',minWidth:108}}>
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className="text-base">{a.emoji}</span>
+                  <span className="text-[11px] font-bold truncate" style={{color:active?a.color:'#C9B0DD'}}>{a.name}</span>
+                </div>
+                <div className="df text-sm font-bold" style={{color:bal>=0?'#00E5A0':'#FF6FAB'}}>{bal>=0?'+':''}฿{fmtShort(bal)}</div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Savings Goal */}
+      <button onClick={onOpenGoal} className="w-full rounded-3xl p-4 mb-4 cs bp text-left" style={{background:'#2A1640',border:`2px solid ${savingsGoal>0&&monthTotals.net>=savingsGoal?'#00E5A0':'#4A2F6E'}`}}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-bold flex items-center gap-1.5">🎯 เป้าออมเดือนนี้</span>
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{background:'#3D2658',color:'#9B7FB8'}}>{savingsGoal>0?`฿${fmt(savingsGoal)}`:'แตะเพื่อตั้งเป้า'}</span>
+        </div>
+        {savingsGoal>0?(
+          <>
+            <div className="h-2.5 rounded-full overflow-hidden mb-1" style={{background:'#1A0B2E'}}>
+              <div className="h-full rounded-full transition-all" style={{width:`${goalPct}%`,background:goalPct>=100?'#00E5A0':'#FF6FAB'}}/>
+            </div>
+            <div className="flex justify-between text-[10px] font-semibold" style={{color:'#9B7FB8'}}>
+              <span>ออมได้ ฿{fmt(Math.max(0,monthTotals.net))}</span>
+              <span style={{color:goalPct>=100?'#00E5A0':'#9B7FB8'}}>{goalPct>=100?'🎉 ถึงเป้าแล้ว!':` ${goalPct.toFixed(0)}%`}</span>
+            </div>
+          </>
+        ):(
+          <p className="text-[11px]" style={{color:'#9B7FB8'}}>ยังไม่ได้ตั้งเป้าออมเงินเดือนนี้</p>
+        )}
+      </button>
+
+      {/* Quick Templates */}
+      <div className="mb-4">
+        <div className="flex items-center justify-between mb-2 px-1">
+          <h2 className="df text-xs font-bold flex items-center gap-1.5" style={{color:'#C9B0DD'}}><Zap size={14} style={{color:'#00E5A0'}}/> ตัวอย่าง<span className="font-medium" style={{color:'#9B7FB8'}}>· แตะเพื่อบันทึกเลย</span></h2>
+          <button onClick={onOpenAdd} className="text-[10px] font-bold px-2.5 py-1 rounded-full bp" style={{background:'#3D2658',color:'#00E5A0',border:'1.5px solid #00E5A0'}}>+ เพิ่ม</button>
+        </div>
+        {templates.length===0?(
+          <button onClick={onOpenAdd} className="w-full py-3 rounded-2xl text-xs font-semibold text-center bp" style={{background:'#1A0B2E',border:'2px dashed #4A2F6E',color:'#9B7FB8'}}>
+            <Zap size={14} className="inline mr-1" style={{color:'#4A2F6E'}}/>ยังไม่มีตัวอย่าง — กรอกแล้วเปิด "บันทึกเป็นตัวอย่าง" 🐾
+          </button>
+        ):(
+          <div className="flex gap-2 overflow-x-auto pb-2 sh">
+            {templates.map(t=>{
+              const isUsed=usedId===t.id
+              return(
+                <div key={t.id} className="relative flex-shrink-0">
+                  <button onClick={()=>onUseTemplate(t)} className={`rounded-2xl p-3 text-left bp ${isUsed?'pg':''}`} style={{background:isUsed?'#1F4A3D':'#2A1640',border:isUsed?'2px solid #00E5A0':'2px solid #4A2F6E',minWidth:112,transition:'all 0.2s'}}>
+                    <div className="text-2xl mb-1">{t.emoji}</div>
+                    <div className="text-[11px] font-bold truncate" style={{maxWidth:96,color:'#FFF'}}>{t.note||t.categoryLabel}</div>
+                    <div className="df text-sm font-bold" style={{color:t.type==='income'?'#00E5A0':'#FF6FAB'}}>{t.type==='income'?'+':'−'}฿{fmt(t.amount)}</div>
+                    {isUsed&&<div className="text-[9px] font-bold mt-0.5" style={{color:'#5FF0C2'}}>✓ บันทึกแล้ว!</div>}
+                  </button>
+                  <button onClick={e=>{e.stopPropagation();onDeleteTemplate(t.id)}} className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold" style={{background:'#FF1493',color:'white'}}>×</button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Recurring shortcut */}
+      <button onClick={onOpenRecurring} className="w-full rounded-3xl p-3.5 mb-4 cs flex items-center gap-3 bp text-left" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:'#3D2658'}}>🔁</div>
+        <div className="flex-1 min-w-0">
+          <div className="font-bold text-sm">{activeRecurring>0?`รายการประจำ (${activeRecurring})`:'ตั้งรายการประจำ'}</div>
+          <div className="text-[11px]" style={{color:'#9B7FB8'}}>{activeRecurring>0?'เหมียวบันทึกอัตโนมัติให้แล้ว 🐾':'เช่น ค่าเช่า, เงินเดือน, Netflix'}</div>
+        </div>
+        <ChevronRight size={20} style={{color:'#FF6FAB'}}/>
+      </button>
+
+      {/* Search + Filter bar */}
+      <div className="mb-3">
+        <div className="flex items-center gap-2 mb-2">
+          <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-2xl" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9B7FB8" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <input value={searchQuery} onChange={e=>onSearchChange(e.target.value)} placeholder="ค้นหารายการ..." className="flex-1 text-xs bg-transparent focus:outline-none" style={{color:'#FFF'}}/>
+            {searchQuery&&<button onClick={()=>onSearchChange('')} style={{color:'#9B7FB8'}} className="text-xs">✕</button>}
+          </div>
+        </div>
+        <div className="flex gap-2 overflow-x-auto sh">
+          {[['all','🐾 ทั้งหมด'],['income','+ รายรับ'],['expense','− รายจ่าย']].map(([v,l])=>(
+            <button key={v} onClick={()=>onFilterType(v)} className="flex-shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold bp" style={{background:filterType===v?'#3D2658':'transparent',color:filterType===v?'#FF6FAB':'#9B7FB8',border:filterType===v?'1.5px solid #FF6FAB':'1.5px solid #4A2F6E'}}>{l}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Transactions */}
+      <h2 className="df text-lg font-bold mb-2 flex items-center gap-2">
+        <PawIcon size={18}/> รายการ <span className="text-xs font-medium" style={{color:'#9B7FB8'}}>({filteredTxns.length})</span>
+      </h2>
+      {filteredTxns.length===0?(
+        <div className="rounded-3xl p-8 text-center cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+          <div className="flex justify-center mb-2 opacity-70"><CatMascot size={70}/></div>
+          <p className="font-bold">{searchQuery||filterType!=='all'||selectedAccount!=='all'?'ไม่พบรายการที่ค้นหา':'ยังไม่มีรายการเลยเหมียว~'}</p>
+          <p className="text-xs mt-1" style={{color:'#9B7FB8'}}>{searchQuery||filterType!=='all'||selectedAccount!=='all'?'ลองเปลี่ยนเงื่อนไขการค้นหา':'กดปุ่มสีเขียวด้านล่างเพื่อเพิ่ม'}</p>
+        </div>
+      ):(
+        <div className="space-y-2">
+          {filteredTxns.map(t=>{
+            const acc=accounts.find(a=>a.id===(t.accountId||'cash'))
+            return(
+              <div key={t.id} className="rounded-2xl p-3 cs flex items-center gap-3" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+                <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0 relative" style={{background:(t.color||'#FF6FAB')+'33'}}>
+                  {t.emoji}
+                  {t.recurringId&&<span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-[7px]" style={{background:'#2A1640',border:'1.5px solid #00E5A0'}}>🔁</span>}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-sm truncate">{t.categoryLabel}</div>
+                  <div className="flex items-center gap-1.5">
+                    {t.note&&<span className="text-xs truncate" style={{color:'#C9B0DD'}}>{t.note}</span>}
+                    {acc&&<span className="text-[9px] px-1.5 py-0.5 rounded-full flex-shrink-0" style={{background:acc.color+'22',color:acc.color}}>{acc.emoji} {acc.name}</span>}
+                  </div>
+                </div>
+                <div className="df font-bold text-sm whitespace-nowrap" style={{color:t.type==='income'?'#00E5A0':'#FF6FAB'}}>{t.type==='income'?'+':'−'}฿{fmt(t.amount)}</div>
+                <button onClick={()=>onEdit(t)} className="p-1 rounded-full" style={{color:'#00E5A0'}} aria-label="แก้ไข"><Edit3 size={14}/></button>
+                <button onClick={()=>onDelete(t.id)} className="p-1 rounded-full" style={{color:'#6B4596'}} aria-label="ลบ"><Trash2 size={14}/></button>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </>
+  )
+}
+
+function StatsView({monthLabel,monthTotals,expensePieData,monthlySummaries,onShiftMonth,isCurrentMonth,fmt,fmtShort,onPickMonth,onGetInsights,onExportCSV}){
+  const totalExpense=monthTotals.expense
+  return(
+    <>
+      <MonthSwitcher monthLabel={monthLabel} onShift={onShiftMonth} isCurrentMonth={isCurrentMonth}/>
+
+      {/* Action buttons */}
+      <div className="grid grid-cols-2 gap-3 mb-4">
+        <button onClick={onGetInsights} className="py-3.5 rounded-3xl font-bold text-sm bp cs flex items-center justify-center gap-2" style={{background:'#3D2658',border:'2px solid #FF6FAB',color:'#FF6FAB'}}>
+          🤖 <span>AI Insights</span>
+        </button>
+        <button onClick={onExportCSV} className="py-3.5 rounded-3xl font-bold text-sm bp cs flex items-center justify-center gap-2" style={{background:'#3D2658',border:'2px solid #00E5A0',color:'#00E5A0'}}>
+          📊 <span>Export CSV</span>
+        </button>
+      </div>
+      <div className="rounded-3xl p-5 mb-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <h2 className="df text-base font-bold mb-3 flex items-center gap-2">🥧 แยกตามหมวด</h2>
+        {expensePieData.length===0?(
+          <div className="py-10 text-center"><div className="flex justify-center mb-2 opacity-50"><CatMascot size={60}/></div><p className="text-sm font-bold" style={{color:'#C9B0DD'}}>ยังไม่มีรายจ่ายเดือนนี้</p></div>
+        ):(
+          <>
+            <div className="relative" style={{height:220,display:"flex",alignItems:"center",justifyContent:"center"}}>
+              
+                
+                  
+                    
+                  <DonutChart data={expensePieData} size={200}/>
+                
+              
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <span className="text-[10px] font-bold" style={{color:'#C9B0DD'}}>รวมรายจ่าย</span>
+                <span className="df text-lg font-bold" style={{color:'#FF6FAB'}}>฿{fmtShort(totalExpense)}</span>
+              </div>
+            </div>
+            <div className="space-y-2 mt-3">
+              {expensePieData.map(item=>{
+                const pct=totalExpense>0?(item.value/totalExpense)*100:0
+                return(
+                  <div key={item.id} className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-xl flex items-center justify-center text-base flex-shrink-0" style={{background:item.color+'33'}}>{item.emoji}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex justify-between items-baseline mb-1">
+                        <span className="text-sm font-bold">{item.name}</span>
+                        <span className="df text-sm font-bold">฿{fmt(item.value)}</span>
+                      </div>
+                      <div className="h-1.5 rounded-full overflow-hidden" style={{background:'#1A0B2E'}}>
+                        <div className="h-full rounded-full" style={{width:`${pct}%`,background:item.color}}/>
+                      </div>
+                      <div className="text-[10px] font-semibold mt-0.5" style={{color:'#9B7FB8'}}>{pct.toFixed(1)}%</div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="rounded-3xl p-5 mb-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <h2 className="df text-base font-bold mb-3 flex items-center gap-2">📅 ย้อนหลังรายเดือน</h2>
+        {monthlySummaries.length===0?(
+          <p className="text-sm text-center py-6" style={{color:'#9B7FB8'}}>ยังไม่มีข้อมูล</p>
+        ):(
+          <div className="space-y-2">
+            {monthlySummaries.map(m=>{
+              const[y,mn]=m.month.split('-').map(Number)
+              const maxVal=Math.max(...monthlySummaries.map(x=>Math.max(x.income,x.expense)))
+              return(
+                <button key={m.month} onClick={()=>onPickMonth(m.month)} className="w-full p-3 rounded-2xl text-left bp" style={{background:'#1A0B2E',border:'2px solid #4A2F6E'}}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="df font-bold text-sm">{THAI_MONTHS[mn-1]} {y+543}</span>
+                    <span className="df font-bold text-sm" style={{color:m.net>=0?'#00E5A0':'#FF6FAB'}}>{m.net>=0?'+':''}฿{fmtShort(m.net)}</span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold w-6" style={{color:'#00E5A0'}}>เข้า</span>
+                      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{background:'#2A1640'}}>
+                        <div className="h-full rounded-full" style={{width:`${(m.income/maxVal)*100}%`,background:'#00E5A0'}}/>
+                      </div>
+                      <span className="text-[10px] font-semibold w-14 text-right" style={{color:'#9B7FB8'}}>฿{fmtShort(m.income)}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-bold w-6" style={{color:'#FF6FAB'}}>ออก</span>
+                      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{background:'#2A1640'}}>
+                        <div className="h-full rounded-full" style={{width:`${(m.expense/maxVal)*100}%`,background:'#FF6FAB'}}/>
+                      </div>
+                      <span className="text-[10px] font-semibold w-14 text-right" style={{color:'#9B7FB8'}}>฿{fmtShort(m.expense)}</span>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+function BudgetView({monthLabel,budgetStatus,onSetBudget,fmt}){
+  return(
+    <>
+      <div className="rounded-3xl p-5 mb-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <h2 className="df text-lg font-bold mb-1 flex items-center gap-2">🎯 งบประมาณ</h2>
+        <p className="text-xs font-semibold mb-1" style={{color:'#C9B0DD'}}>ตั้งงบประมาณรายเดือน เหมียวจะเตือนเมื่อใช้ใกล้หมด~</p>
+        <p className="text-xs font-bold" style={{color:'#FF6FAB'}}>{monthLabel}</p>
+      </div>
+      <div className="space-y-3">
+        {budgetStatus.map(b=>{
+          const over=b.pct>100; const warn=b.pct>80&&!over
+          return(
+            <div key={b.id} className="rounded-3xl p-4 cs" style={{background:'#2A1640',border:over?'2px solid #FF6FAB':warn?'2px solid #FFD66B':'2px solid #4A2F6E'}}>
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:b.color+'33'}}>{b.emoji}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-sm">{b.label}</div>
+                  <div className="text-[11px] font-semibold" style={{color:'#C9B0DD'}}>ใช้ ฿{fmt(b.spent)} {b.budget>0&&`/ ฿${fmt(b.budget)}`}</div>
+                </div>
+                {over&&<div className="flex items-center gap-1 px-2 py-1 rounded-full" style={{background:'#4A1F2D'}}><AlertCircle size={12} style={{color:'#FF6FAB'}}/><span className="text-[10px] font-bold" style={{color:'#FF6FAB'}}>เกิน!</span></div>}
+              </div>
+              {b.budget>0&&(
+                <>
+                  <div className="h-3 rounded-full overflow-hidden mb-2" style={{background:'#1A0B2E'}}>
+                    <div className="h-full rounded-full transition-all" style={{width:`${Math.min(b.pct,100)}%`,background:over?'#FF6FAB':warn?'#FFD66B':b.color}}/>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold" style={{color:over?'#FF6FAB':'#9B7FB8'}}>ใช้ไป {b.pct.toFixed(0)}%</span>
+                    <BudgetInput value={b.budget} onSave={v=>onSetBudget(b.id,v)}/>
+                  </div>
+                </>
+              )}
+              {!b.budget&&<BudgetInput value={0} onSave={v=>onSetBudget(b.id,v)} placeholder="ตั้งงบ"/>}
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function BudgetInput({value,onSave,placeholder}){
+  const[editing,setEditing]=useState(false)
+  const[val,setVal]=useState(value>0?String(value):'')
+  function save(){const n=parseFloat(val);onSave(isNaN(n)?0:n);setEditing(false)}
+  if(!editing) return(
+    <button onClick={()=>{setVal(value>0?String(value):'');setEditing(true)}} className="flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full bp" style={{background:'#3D2658',color:'#00E5A0'}}>
+      <Edit3 size={11}/>{value>0?'แก้งบ':(placeholder||'ตั้งงบ')}
+    </button>
+  )
+  return(
+    <div className="flex items-center gap-1">
+      <input type="number" inputMode="decimal" value={val} onChange={e=>setVal(e.target.value)} placeholder="0" autoFocus onKeyDown={e=>{if(e.key==='Enter')save()}} className="w-20 px-2 py-1 text-xs font-bold rounded-lg focus:outline-none" style={{border:'1.5px solid #4A2F6E',background:'#1A0B2E',color:'#FFF'}}/>
+      <button onClick={save} className="text-[11px] font-bold px-2 py-1 rounded-full" style={{background:'#00E5A0',color:'#0A2A1F'}}>OK</button>
+      <button onClick={()=>setEditing(false)} className="text-[11px] font-bold px-2 py-1 rounded-full" style={{background:'#4A1F2D',color:'#FF7B9B'}}>✕</button>
+    </div>
+  )
+}
+
+function RecurringManager({recurring,onAdd,onDelete,onToggle,onClose,fmt}){
+  const[showAddForm,setShowAddForm]=useState(false)
+  const[type,setType]=useState('expense')
+  const[categoryId,setCategoryId]=useState('home')
+  const[amount,setAmount]=useState('')
+  const[note,setNote]=useState('')
+  const[frequency,setFrequency]=useState('monthly')
+  const[day,setDay]=useState(1)
+  const activeCats=type==='income'?INCOME_CATS:EXPENSE_CATS
+  function changeType(t){setType(t);setCategoryId(t==='income'?'salary':'home')}
+  function submit(){
+    const amt=parseFloat(amount); if(!amt||amt<=0) return
+    const cat=activeCats.find(c=>c.id===categoryId)||activeCats[0]
+    onAdd({id:'rec_'+Date.now()+Math.random().toString(36).slice(2,5),type,categoryId:cat.id,categoryLabel:cat.label,emoji:cat.emoji,color:cat.color,amount:amt,note:note.trim(),frequency,day,startDate:new Date().toISOString().slice(0,10),lastProcessed:null,active:true})
+    setAmount(''); setNote(''); setShowAddForm(false)
+  }
+  function freqLabel(r){return r.frequency==='monthly'?`ทุกเดือน วันที่ ${r.day}`:`ทุกสัปดาห์ วัน${DOW_TH_LONG[r.day]||'จันทร์'}`}
+  function nextLabel(r){const next=computeNextOccurrence(r);if(!next) return '';return`${next.getDate()} ${THAI_MONTHS[next.getMonth()]}`}
+
+  return(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3" style={{background:'rgba(0,0,0,0.75)'}}>
+      <div className="rounded-3xl w-full max-w-md csl max-h-[92vh] overflow-y-auto sh" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+        <div className="sticky top-0 p-5 pb-3 z-10 rounded-t-3xl" style={{background:'#2A1640',borderBottom:'1px solid #4A2F6E'}}>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="df text-xl font-bold">🔁 รายการประจำ</h2>
+            <button onClick={onClose} className="p-1.5 rounded-full" style={{background:'#3D2658'}}><X size={18}/></button>
+          </div>
+          <p className="text-xs font-semibold" style={{color:'#C9B0DD'}}>เหมียวจะบันทึกอัตโนมัติให้เลย 🐾</p>
+        </div>
+        <div className="p-5 pt-3">
+          {!showAddForm?(
+            <button onClick={()=>setShowAddForm(true)} className="w-full py-3 rounded-2xl font-bold text-sm bp mb-4 flex items-center justify-center gap-2 gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>
+              <Plus size={16} strokeWidth={3}/> เพิ่มรายการประจำ
+            </button>
+          ):(
+            <div className="rounded-3xl p-4 mb-4" style={{background:'#1A0B2E',border:'2px solid #00E5A0'}}>
+              <h3 className="df font-bold text-sm mb-3">รายการใหม่ ✨</h3>
+              <div className="grid grid-cols-2 gap-2 mb-3 p-1 rounded-2xl" style={{background:'#2A1640'}}>
+                <button onClick={()=>changeType('income')} className="py-2 rounded-xl font-bold text-xs" style={{background:type==='income'?'#00E5A0':'transparent',color:type==='income'?'#0A2A1F':'#9B7FB8'}}>+ รายรับ</button>
+                <button onClick={()=>changeType('expense')} className="py-2 rounded-xl font-bold text-xs" style={{background:type==='expense'?'#FF6FAB':'transparent',color:type==='expense'?'#3D0B22':'#9B7FB8'}}>− รายจ่าย</button>
+              </div>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>หมวด</label>
+              <div className="grid grid-cols-4 gap-1.5 mb-3">
+                {activeCats.map(c=>{const active=categoryId===c.id;return(
+                  <button key={c.id} onClick={()=>setCategoryId(c.id)} className="p-1.5 rounded-xl text-[10px] font-bold bp" style={{background:active?c.color:'#2A1640',color:active?'#1A0B2E':'#FFF',border:active?`2px solid ${c.color}`:'2px solid #4A2F6E'}}>
+                    <div className="text-lg leading-none mb-0.5">{c.emoji}</div><div className="leading-tight">{c.label}</div>
+                  </button>
+                )})}
+              </div>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>จำนวน (บาท)</label>
+              <input type="number" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="0.00" className="w-full px-3 py-2 mb-3 rounded-xl df text-lg font-bold focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#2A1640',color:type==='income'?'#00E5A0':'#FF6FAB'}}/>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ชื่อรายการ</label>
+              <input type="text" value={note} onChange={e=>setNote(e.target.value)} placeholder="เช่น ค่าเช่าบ้าน, Netflix" maxLength={50} className="w-full px-3 py-2 mb-3 rounded-xl text-sm focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#2A1640',color:'#FFF'}}/>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ความถี่</label>
+              <div className="grid grid-cols-2 gap-2 mb-3 p-1 rounded-2xl" style={{background:'#2A1640'}}>
+                <button onClick={()=>setFrequency('monthly')} className="py-2 rounded-xl font-bold text-xs" style={{background:frequency==='monthly'?'#00E5A0':'transparent',color:frequency==='monthly'?'#0A2A1F':'#9B7FB8'}}>📅 ทุกเดือน</button>
+                <button onClick={()=>{setFrequency('weekly');setDay(1)}} className="py-2 rounded-xl font-bold text-xs" style={{background:frequency==='weekly'?'#00E5A0':'transparent',color:frequency==='weekly'?'#0A2A1F':'#9B7FB8'}}>🗓️ ทุกสัปดาห์</button>
+              </div>
+              {frequency==='monthly'?(
+                <>
+                  <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>วันที่ของเดือน</label>
+                  <div className="grid grid-cols-7 gap-1 mb-4">
+                    {Array.from({length:31},(_,i)=>i+1).map(d=>(
+                      <button key={d} onClick={()=>setDay(d)} className="aspect-square rounded-lg text-xs font-bold bp" style={{background:day===d?'#00E5A0':'#2A1640',color:day===d?'#0A2A1F':'#FFF',border:'1.5px solid #4A2F6E'}}>{d}</button>
+                    ))}
+                  </div>
+                </>
+              ):(
+                <>
+                  <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>วัน</label>
+                  <div className="grid grid-cols-7 gap-1 mb-4">
+                    {DOW_TH.map((dn,i)=>(
+                      <button key={i} onClick={()=>setDay(i)} className="py-3 rounded-lg text-xs font-bold bp" style={{background:day===i?'#00E5A0':'#2A1640',color:day===i?'#0A2A1F':'#FFF',border:'1.5px solid #4A2F6E'}}>{dn}</button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={()=>{setShowAddForm(false);setAmount('');setNote('')}} className="py-2.5 rounded-xl font-bold text-sm bp" style={{background:'#2A1640',color:'#C9B0DD',border:'2px solid #4A2F6E'}}>ยกเลิก</button>
+                <button onClick={submit} disabled={!amount||parseFloat(amount)<=0} className="py-2.5 rounded-xl font-bold text-sm bp disabled:opacity-40 gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>บันทึก 🐾</button>
+              </div>
+            </div>
+          )}
+
+          {recurring.length===0?(
+            <div className="text-center py-8"><div className="flex justify-center mb-2 opacity-60"><CatMascot size={70}/></div><p className="text-sm font-bold">ยังไม่มีรายการประจำ</p><p className="text-xs mt-1" style={{color:'#9B7FB8'}}>เช่น ค่าเช่า, เงินเดือน, Netflix</p></div>
+          ):(
+            <div className="space-y-2">
+              {recurring.map(r=>(
+                <div key={r.id} className="rounded-2xl p-3" style={{background:r.active?'#1A0B2E':'#1A0B2E',border:'2px solid #4A2F6E',opacity:r.active?1:0.6}}>
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:(r.color||'#FF6FAB')+'33'}}>{r.emoji}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="font-bold text-sm truncate">{r.note||r.categoryLabel}</div>
+                      <div className="text-[10px] font-semibold truncate" style={{color:'#9B7FB8'}}>{freqLabel(r)}{r.active&&` · ถัดไป ${nextLabel(r)}`}</div>
+                    </div>
+                    <div className="df font-bold text-sm whitespace-nowrap" style={{color:r.type==='income'?'#00E5A0':'#FF6FAB'}}>{r.type==='income'?'+':'−'}฿{fmt(r.amount)}</div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2" style={{borderTop:'1px dashed #4A2F6E'}}>
+                    <button onClick={()=>onToggle(r.id)} className="flex-1 py-1.5 rounded-lg text-[11px] font-bold bp" style={{background:r.active?'#3D2658':'#1F4A3D',color:r.active?'#FF6FAB':'#00E5A0'}}>{r.active?'⏸ หยุดชั่วคราว':'▶ เปิดใช้งาน'}</button>
+                    <button onClick={()=>onDelete(r.id)} className="px-3 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 bp" style={{background:'#4A1F2D',color:'#FF7B9B'}}><Trash2 size={11}/> ลบ</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function InsightModal({text,loading,error,onClose}){
+  return(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3" style={{background:'rgba(0,0,0,0.75)'}}>
+      <div className="rounded-3xl w-full max-w-md csl max-h-[85vh] overflow-y-auto sh" style={{background:'#2A1640',border:'2px solid #FF6FAB'}}>
+        <div className="sticky top-0 p-5 pb-3 rounded-t-3xl" style={{background:'#2A1640',borderBottom:'1px solid #4A2F6E'}}>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="df text-xl font-bold flex items-center gap-2">🤖 AI Insights<span className="text-sm font-medium" style={{color:'#FF6FAB'}}>by เหมียว</span></h2>
+              <p className="text-xs mt-0.5" style={{color:'#9B7FB8'}}>วิเคราะห์สุขภาพการเงินประจำเดือน</p>
+            </div>
+            <button onClick={onClose} className="p-1.5 rounded-full" style={{background:'#3D2658'}}><X size={18}/></button>
+          </div>
+        </div>
+        <div className="p-5">
+          {loading&&(
+            <div className="text-center py-10">
+              <div className="flex justify-center mb-4">
+                <div style={{animation:'fl 1s ease-in-out infinite'}}><CatMascot size={80}/></div>
+              </div>
+              <p className="font-bold" style={{color:'#C9B0DD'}}>เหมียวกำลังวิเคราะห์...</p>
+              <p className="text-xs mt-1" style={{color:'#9B7FB8'}}>ใช้เวลาสักครู่น้า</p>
+            </div>
+          )}
+          {error&&(
+            <div className="p-4 rounded-2xl text-center" style={{background:'#4A1F2D'}}>
+              <p className="text-2xl mb-2">😿</p>
+              <p className="text-sm font-bold" style={{color:'#FF7B9B'}}>{error}</p>
+            </div>
+          )}
+          {text&&!loading&&(
+            <div className="rounded-2xl p-4 leading-relaxed text-sm" style={{background:'#1A0B2E',border:'1px solid #4A2F6E',color:'#E0D0F0',whiteSpace:'pre-wrap',lineHeight:1.8}}>
+              {text}
+            </div>
+          )}
+          {text&&!loading&&(
+            <p className="text-[10px] text-center mt-3" style={{color:'#6B4596'}}>⚠️ AI วิเคราะห์จากข้อมูลที่บันทึก ใช้เป็นข้อมูลประกอบการตัดสินใจเท่านั้น</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ====== Account Manager ======
+function AccountManager({accounts,accountBalances,onSave,onClose,fmt}){
+  const [list,setList]=useState(accounts)
+  const [adding,setAdding]=useState(false)
+  const [newName,setNewName]=useState('')
+  const [newEmoji,setNewEmoji]=useState('💵')
+  const [newColor,setNewColor]=useState('#C4A87A')
+
+  function addAccount(){
+    if(!newName.trim()) return
+    const id='acc_'+Date.now().toString(36)
+    setList([...list,{id,name:newName.trim(),emoji:newEmoji,color:newColor}])
+    setNewName(''); setAdding(false)
+  }
+  function removeAccount(id){
+    if(DEFAULT_ACCOUNTS.find(a=>a.id===id)) return // can't delete defaults
+    setList(list.filter(a=>a.id!==id))
+  }
+  function save(){ onSave(list); onClose() }
+
+  return(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3" style={{background:'rgba(0,0,0,0.75)'}}>
+      <div className="rounded-3xl w-full max-w-md csl max-h-[90vh] overflow-y-auto sh" style={{background:'#2A1640',border:'2px solid #6BA8E5'}}>
+        <div className="sticky top-0 p-5 pb-3 rounded-t-3xl" style={{background:'#2A1640',borderBottom:'1px solid #4A2F6E'}}>
+          <div className="flex items-center justify-between mb-1">
+            <h2 className="df text-xl font-bold flex items-center gap-2">🏦 จัดการบัญชี</h2>
+            <button onClick={onClose} className="p-1.5 rounded-full" style={{background:'#3D2658'}}><X size={18}/></button>
+          </div>
+          <p className="text-xs" style={{color:'#9B7FB8'}}>จัดการบัญชีและ e-wallet ของคุณ</p>
+        </div>
+        <div className="p-5 pt-3">
+          {/* Existing accounts */}
+          <div className="space-y-2 mb-4">
+            {list.map(a=>{
+              const bal=accountBalances[a.id]||0
+              const isDefault=!!DEFAULT_ACCOUNTS.find(d=>d.id===a.id)
+              return(
+                <div key={a.id} className="flex items-center gap-3 p-3 rounded-2xl" style={{background:'#1A0B2E',border:'2px solid #4A2F6E'}}>
+                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-xl flex-shrink-0" style={{background:a.color+'33'}}>{a.emoji}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-bold text-sm">{a.name}{isDefault&&<span className="ml-1 text-[9px] px-1.5 py-0.5 rounded-full" style={{background:'#3D2658',color:'#9B7FB8'}}>default</span>}</div>
+                    <div className="df text-sm font-bold" style={{color:bal>=0?'#00E5A0':'#FF6FAB'}}>{bal>=0?'+':''}฿{fmt(bal)}</div>
+                  </div>
+                  {!isDefault&&(
+                    <button onClick={()=>removeAccount(a.id)} className="p-1.5 rounded-xl text-xs font-bold bp" style={{background:'#4A1F2D',color:'#FF7B9B'}}><Trash2 size={13}/></button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Add new account */}
+          {!adding?(
+            <button onClick={()=>setAdding(true)} className="w-full py-3 rounded-2xl font-bold text-sm bp mb-4 flex items-center justify-center gap-2" style={{background:'#1A0B2E',border:'2px dashed #4A2F6E',color:'#9B7FB8'}}>
+              <Plus size={16}/>เพิ่มบัญชีใหม่
+            </button>
+          ):(
+            <div className="rounded-2xl p-4 mb-4" style={{background:'#1A0B2E',border:'2px solid #6BA8E5'}}>
+              <p className="text-xs font-bold mb-3" style={{color:'#6BA8E5'}}>บัญชีใหม่</p>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ชื่อบัญชี</label>
+              <input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="เช่น กระเป๋าตังค์" className="w-full px-3 py-2 mb-3 rounded-xl text-sm focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#2A1640',color:'#FFF'}} autoFocus/>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ไอคอน</label>
+              <div className="grid grid-cols-6 gap-1.5 mb-3">
+                {PRESET_EMOJIS.map(e=>(
+                  <button key={e} onClick={()=>setNewEmoji(e)} className="aspect-square rounded-xl text-xl flex items-center justify-center bp" style={{background:newEmoji===e?'#3D2658':'#2A1640',border:newEmoji===e?'2px solid #6BA8E5':'2px solid #4A2F6E'}}>{e}</button>
+                ))}
+              </div>
+              <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>สี</label>
+              <div className="flex gap-1.5 flex-wrap mb-4">
+                {PRESET_COLORS.map(c=>(
+                  <button key={c} onClick={()=>setNewColor(c)} className="w-8 h-8 rounded-full border-2 bp" style={{background:c,borderColor:newColor===c?'white':'transparent'}}/>
+                ))}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={()=>setAdding(false)} className="py-2.5 rounded-xl font-bold text-sm bp" style={{background:'#2A1640',color:'#C9B0DD',border:'2px solid #4A2F6E'}}>ยกเลิก</button>
+                <button onClick={addAccount} disabled={!newName.trim()} className="py-2.5 rounded-xl font-bold text-sm bp disabled:opacity-40 gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>เพิ่ม</button>
+              </div>
+            </div>
+          )}
+
+          <button onClick={save} className="w-full py-3.5 rounded-2xl font-bold text-sm bp gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>บันทึกการเปลี่ยนแปลง 🐾</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ====== Savings Goal Modal ======
+function GoalModal({goal,net,onSave,onClose,fmt}){
+  const [val,setVal]=useState(goal>0?String(goal):'')
+  const pct=goal>0?Math.min((net/goal)*100,100):0
+
+  return(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{background:'rgba(0,0,0,0.75)'}}>
+      <div className="rounded-3xl w-full max-w-sm csl" style={{background:'#2A1640',border:'2px solid #00E5A0'}}>
+        <div className="p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="df text-xl font-bold flex items-center gap-2">🎯 เป้าออมเงิน</h2>
+            <button onClick={onClose} className="p-1.5 rounded-full" style={{background:'#3D2658'}}><X size={18}/></button>
+          </div>
+          <p className="text-xs mb-4" style={{color:'#C9B0DD'}}>ตั้งยอดออมเงินที่ต้องการเดือนนี้ เหมียวจะคอยเชียร์!</p>
+
+          <label className="block text-xs font-bold mb-1" style={{color:'#C9B0DD'}}>เป้าออม (บาท)</label>
+          <input type="number" inputMode="decimal" value={val} onChange={e=>setVal(e.target.value)} placeholder="0.00" autoFocus className="w-full px-4 py-3 mb-4 rounded-2xl df text-2xl font-bold focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#00E5A0'}}/>
+
+          {parseFloat(val)>0&&(
+            <div className="p-3 rounded-2xl mb-4" style={{background:'#1A0B2E',border:'1px solid #4A2F6E'}}>
+              <div className="flex justify-between text-xs font-bold mb-2">
+                <span style={{color:'#C9B0DD'}}>ตอนนี้ออมได้</span>
+                <span style={{color:net>=parseFloat(val)?'#00E5A0':'#FF6FAB'}}>฿{fmt(Math.max(0,net))} / ฿{fmt(parseFloat(val))}</span>
+              </div>
+              <div className="h-2.5 rounded-full overflow-hidden" style={{background:'#2A1640'}}>
+                <div className="h-full rounded-full transition-all" style={{width:`${pct}%`,background:pct>=100?'#00E5A0':'#FF6FAB'}}/>
+              </div>
+              <p className="text-[10px] mt-1.5 text-center font-bold" style={{color:pct>=100?'#00E5A0':'#9B7FB8'}}>
+                {pct>=100?'🎉 ถึงเป้าแล้ว!':pct>0?`ถึงแล้ว ${pct.toFixed(0)}%`:'เริ่มออมกันเถอะ~'}
+              </p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={()=>onSave(0)} className="py-3 rounded-2xl font-bold text-sm bp" style={{background:'#3D2658',color:'#9B7FB8',border:'2px solid #4A2F6E'}}>ล้างเป้า</button>
+            <button onClick={()=>onSave(parseFloat(val)||0)} className="py-3 rounded-2xl font-bold text-sm bp gs" style={{background:'#00E5A0',color:'#0A2A1F'}}>ตั้งเป้า 🎯</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ====== TOOLS VIEW ======
+function ToolsView({transactions, fmt, fmtShort, onAddTxn}) {
+  return (
+    <>
+      <div className="flex items-center gap-3 mb-5">
+        <div style={{background:'#3D2658',borderRadius:16,padding:10}}><Calculator size={24} style={{color:'#FF6FAB'}}/></div>
+        <div>
+          <h1 className="df text-2xl font-bold">เครื่องมือ</h1>
+          <p className="text-xs" style={{color:'#C9B0DD'}}>หารบิล & คำนวณภาษี</p>
+        </div>
+      </div>
+      <BillSplitter fmt={fmt} onAddTxn={onAddTxn}/>
+      <TaxEstimate transactions={transactions} fmt={fmt} fmtShort={fmtShort}/>
+    </>
+  )
+}
+
+// ====== BILL SPLITTER ======
+function BillSplitter({fmt, onAddTxn}) {
+  const [bill, setBill] = useState('')
+  const [label, setLabel] = useState('')
+  const [tipPct, setTipPct] = useState(0)
+  const [participants, setParticipants] = useState([{id:'me',name:'ฉัน',payerId:true}])
+  const [payerIdx, setPayerIdx] = useState(0)
+  const [newName, setNewName] = useState('')
+  const [splitMode, setSplitMode] = useState('equal')
+  const [customAmts, setCustomAmts] = useState({})
+  const [copied, setCopied] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  const billNum = parseFloat(bill)||0
+  const tipAmt = billNum*(tipPct/100)
+  const total = billNum + tipAmt
+  const n = participants.length
+  const payer = participants[payerIdx]
+
+  // Compute each person's amount
+  function getAmt(p, idx) {
+    if(splitMode==='equal') return n>0 ? total/n : 0
+    return parseFloat(customAmts[p.id])||0
+  }
+  const totCustom = participants.reduce((s,p)=>s+(parseFloat(customAmts[p.id])||0),0)
+
+  function addPerson() {
+    if(!newName.trim()) return
+    const id='p'+Date.now()
+    setParticipants([...participants,{id,name:newName.trim(),payerId:false}])
+    setNewName('')
+  }
+  function removePerson(idx) {
+    if(participants.length<=1) return
+    const newP=participants.filter((_,i)=>i!==idx)
+    setParticipants(newP)
+    if(payerIdx>=newP.length) setPayerIdx(0)
+  }
+
+  function buildShareText() {
+    const lines=[`🍽️ ${label||'หารบิล'}  ฿${fmt(total)}${tipPct?` (รวม tip ${tipPct}%)`:''}`,`หาร ${n} คน`,'']
+    participants.forEach((p,i)=>{
+      if(i===payerIdx) return
+      const amt=getAmt(p,i)
+      lines.push(`${p.name} → ${payer.name}: ฿${fmt(amt)}`)
+    })
+    return lines.join('\n')
+  }
+
+  function copyText() {
+    navigator.clipboard.writeText(buildShareText()).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2000)}).catch(()=>{})
+  }
+
+  function saveMyShare() {
+    const myIdx = participants.findIndex(p=>p.id==='me')
+    const myAmt = myIdx>=0 ? getAmt(participants[myIdx], myIdx) : total/n
+    onAddTxn({
+      type:'expense', categoryId:'food', categoryLabel:'อาหาร',
+      emoji:'🍜', color:'#FF7B35',
+      amount: parseFloat(myAmt.toFixed(2)),
+      note: label ? `หารบิล: ${label}` : 'หารบิล',
+    })
+    setSaved(true); setTimeout(()=>setSaved(false),2000)
+  }
+
+  return (
+    <div className="rounded-3xl p-5 mb-4 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+      <h2 className="df text-lg font-bold mb-3 flex items-center gap-2"><Scissors size={20} style={{color:'#FF6FAB'}}/>หารบิล</h2>
+
+      {/* Bill + label */}
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        <div>
+          <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ยอดบิล (฿)</label>
+          <input type="number" inputMode="decimal" value={bill} onChange={e=>setBill(e.target.value)} placeholder="0.00" className="w-full px-3 py-2.5 rounded-2xl df text-xl font-bold focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FF6FAB'}}/>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ชื่อร้าน / รายการ</label>
+          <input type="text" value={label} onChange={e=>setLabel(e.target.value)} placeholder="เช่น ซูชิโอะซา" className="w-full px-3 py-2.5 rounded-2xl text-sm focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FFF'}}/>
+        </div>
+      </div>
+
+      {/* Tip */}
+      <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>เพิ่ม Tip</label>
+      <div className="flex gap-2 mb-4">
+        {[0,5,10,15].map(p=>(
+          <button key={p} onClick={()=>setTipPct(p)} className="flex-1 py-2 rounded-xl text-xs font-bold bp" style={{background:tipPct===p?'#FF6FAB22':'#1A0B2E',color:tipPct===p?'#FF6FAB':'#9B7FB8',border:tipPct===p?'2px solid #FF6FAB':'2px solid #4A2F6E'}}>
+            {p===0?'ไม่มี':`${p}%`}
+          </button>
+        ))}
+      </div>
+
+      {total>0&&<div className="text-center mb-4 p-3 rounded-2xl" style={{background:'#1A0B2E'}}>
+        <span className="df text-2xl font-bold" style={{color:'#FF6FAB'}}>฿{fmt(total)}</span>
+        {tipPct>0&&<span className="text-xs ml-2" style={{color:'#9B7FB8'}}>(รวม tip ฿{fmt(tipAmt)})</span>}
+      </div>}
+
+      {/* Participants */}
+      <label className="block text-[10px] font-bold mb-2" style={{color:'#C9B0DD'}}>ผู้ร่วมหาร</label>
+      <div className="space-y-2 mb-3">
+        {participants.map((p,i)=>(
+          <div key={p.id} className="flex items-center gap-2 p-2.5 rounded-xl" style={{background:'#1A0B2E',border:payerIdx===i?'2px solid #FFD66B':'2px solid #4A2F6E'}}>
+            <button onClick={()=>setPayerIdx(i)} className="flex-shrink-0 text-lg" title="จ่ายบิล">
+              {payerIdx===i?'💳':'🤌'}
+            </button>
+            <span className="flex-1 text-sm font-bold">{p.name}{payerIdx===i&&<span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full" style={{background:'#FFD66B22',color:'#FFD66B'}}>จ่ายบิล</span>}</span>
+            {splitMode==='custom'&&(
+              <input type="number" inputMode="decimal" value={customAmts[p.id]||''} onChange={e=>setCustomAmts({...customAmts,[p.id]:e.target.value})} placeholder="฿" className="w-20 px-2 py-1 rounded-lg text-xs text-right focus:outline-none df font-bold" style={{border:'1.5px solid #4A2F6E',background:'#2A1640',color:'#FFD66B'}}/>
+            )}
+            {splitMode==='equal'&&total>0&&<span className="df text-sm font-bold" style={{color:'#FFD66B'}}>฿{fmt(total/n)}</span>}
+            {p.id!=='me'&&<button onClick={()=>removePerson(i)} style={{color:'#6B4596'}}><X size={14}/></button>}
+          </div>
+        ))}
+      </div>
+
+      {/* Add person */}
+      <div className="flex gap-2 mb-4">
+        <input value={newName} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>e.key==='Enter'&&addPerson()} placeholder="ชื่อเพื่อน..." className="flex-1 px-3 py-2 rounded-xl text-sm focus:outline-none" style={{border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FFF'}}/>
+        <button onClick={addPerson} disabled={!newName.trim()} className="px-4 py-2 rounded-xl text-sm font-bold bp disabled:opacity-40 gs" style={{background:'#00E5A0',color:'#0A2A1F'}}><Users size={16}/></button>
+      </div>
+
+      {/* Split mode */}
+      <div className="grid grid-cols-2 gap-2 mb-4 p-1 rounded-2xl" style={{background:'#1A0B2E'}}>
+        <button onClick={()=>setSplitMode('equal')} className="py-2 rounded-xl text-xs font-bold" style={{background:splitMode==='equal'?'#3D2658':'transparent',color:splitMode==='equal'?'#FF6FAB':'#9B7FB8'}}>⚖️ หารเท่า</button>
+        <button onClick={()=>setSplitMode('custom')} className="py-2 rounded-xl text-xs font-bold" style={{background:splitMode==='custom'?'#3D2658':'transparent',color:splitMode==='custom'?'#FFD66B':'#9B7FB8'}}>✏️ กำหนดเอง</button>
+      </div>
+      {splitMode==='custom'&&totCustom>0&&(
+        <div className="text-xs text-center mb-3 font-bold" style={{color:Math.abs(totCustom-total)<1?'#00E5A0':'#FF6FAB'}}>
+          รวมที่กรอก ฿{fmt(totCustom)} {Math.abs(totCustom-total)<1?'✓ ครบแล้ว!':` (${totCustom>total?'เกิน':'ขาด'} ฿${fmt(Math.abs(totCustom-total))})`}
+        </div>
+      )}
+
+      {/* Summary */}
+      {total>0&&n>1&&(
+        <div className="p-3 rounded-2xl mb-4" style={{background:'#1A0B2E',border:'1px solid #4A2F6E'}}>
+          <p className="text-xs font-bold mb-2" style={{color:'#C9B0DD'}}>สรุป — {payer.name} จ่ายบิล</p>
+          {participants.map((p,i)=>i===payerIdx?null:(
+            <div key={p.id} className="flex justify-between items-center py-1 text-sm" style={{borderTop:'1px dashed #4A2F6E'}}>
+              <span style={{color:'#C9B0DD'}}>{p.name} โอน→ {payer.name}</span>
+              <span className="df font-bold" style={{color:'#FFD66B'}}>฿{fmt(getAmt(p,i))}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Action buttons */}
+      <div className="grid grid-cols-2 gap-2">
+        <button onClick={copyText} disabled={!total||n<2} className="py-3 rounded-2xl text-sm font-bold bp disabled:opacity-40 flex items-center justify-center gap-2" style={{background:'#3D2658',color:copied?'#00E5A0':'#C9B0DD',border:'2px solid #4A2F6E'}}>
+          {copied?<Check size={16}/>:<Copy size={16}/>}{copied?'คัดลอกแล้ว!':'คัดลอกข้อความ'}
+        </button>
+        <button onClick={saveMyShare} disabled={!total||saved} className="py-3 rounded-2xl text-sm font-bold bp disabled:opacity-40 gs flex items-center justify-center gap-2" style={{background:saved?'#1F4A3D':'#00E5A0',color:saved?'#5FF0C2':'#0A2A1F',border:saved?'2px solid #00E5A0':'none'}}>
+          {saved?'✓ บันทึกแล้ว':'+ บันทึกส่วนของฉัน'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ====== TAX ESTIMATE ======
+const TAX_BRACKETS=[{max:150000,rate:0},{max:300000,rate:.05},{max:500000,rate:.10},{max:750000,rate:.15},{max:1000000,rate:.20},{max:2000000,rate:.25},{max:5000000,rate:.30},{max:Infinity,rate:.35}]
+function calcTax(net){
+  let tax=0,prev=0
+  for(const b of TAX_BRACKETS){if(net<=prev)break;tax+=(Math.min(net,b.max)-prev)*b.rate;prev=b.max}
+  return tax
+}
+const INCOME_TYPE_OPTS=[
+  {id:'40_2',label:'40(2) ฟรีแลนซ์',rate:.50,cap:null},
+  {id:'40_1',label:'40(1) เงินเดือน',rate:.50,cap:100000},
+  {id:'40_8',label:'40(8) พาณิชยกรรม',rate:.60,cap:600000},
+]
+
+function TaxEstimate({transactions, fmt, fmtShort}) {
+  const currentBEYear = new Date().getFullYear()+543
+  const [taxYear, setTaxYear] = useState(currentBEYear)
+  const [incomeTypeId, setIncomeTypeId] = useState('40_2')
+  const [allow, setAllow] = useState({insurance:0,ssf:0,rmf:0,social:0,other:0})
+  const [exported, setExported] = useState(false)
+  const incomeType = INCOME_TYPE_OPTS.find(o=>o.id===incomeTypeId)
+
+  // Get income from transactions for this year
+  const yearTxns = useMemo(()=>transactions.filter(t=>{
+    const tYear=new Date(t.date).getFullYear()+543
+    return tYear===taxYear&&t.type==='income'
+  }),[transactions,taxYear])
+
+  const yearIncome = yearTxns.reduce((s,t)=>s+t.amount,0)
+  const yearIncomeBycat = yearTxns.reduce((m,t)=>{m[t.categoryLabel]=(m[t.categoryLabel]||0)+t.amount;return m},{})
+
+  // Deductions
+  const expenseDeduct = incomeType.cap ? Math.min(yearIncome*incomeType.rate, incomeType.cap) : yearIncome*incomeType.rate
+  const personalAllow = 60000
+  const insuranceAllow = Math.min(allow.insurance||0, 100000)
+  const ssfAllow = Math.min(allow.ssf||0, 200000, yearIncome*.30)
+  const rmfAllow = Math.min(allow.rmf||0, 500000, yearIncome*.30)
+  const socialAllow = Math.min(allow.social||0, 9000)
+  const totalDeduct = expenseDeduct+personalAllow+insuranceAllow+ssfAllow+rmfAllow+socialAllow+(allow.other||0)
+  const netIncome = Math.max(0, yearIncome-totalDeduct)
+  const estimatedTax = calcTax(netIncome)
+  const effectiveRate = yearIncome>0 ? (estimatedTax/yearIncome)*100 : 0
+
+  function exportYearCSV(){
+    const allYearTxns=transactions.filter(t=>new Date(t.date).getFullYear()+543===taxYear)
+    const rows=[['วันที่','ประเภท','หมวด','จำนวน (฿)','บันทึก']]
+    allYearTxns.forEach(t=>{const d=new Date(t.date);rows.push([`${d.getDate()}/${d.getMonth()+1}/${d.getFullYear()+543}`,t.type==='income'?'รายรับ':'รายจ่าย',t.categoryLabel,t.amount,t.note||''])})
+    const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n')
+    const blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'})
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`LuckyMeow_Tax_${taxYear}.csv`;a.click();URL.revokeObjectURL(url)
+    setExported(true);setTimeout(()=>setExported(false),2000)
+  }
+
+  const fmtN=n=>new Intl.NumberFormat('th-TH').format(Math.round(n))
+
+  return (
+    <div className="rounded-3xl p-5 cs" style={{background:'#2A1640',border:'2px solid #4A2F6E'}}>
+      <h2 className="df text-lg font-bold mb-3 flex items-center gap-2"><FileText size={20} style={{color:'#FFD66B'}}/>ประมาณการภาษี</h2>
+
+      {/* Year + type selector */}
+      <div className="grid grid-cols-2 gap-2 mb-4">
+        <div>
+          <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ปีภาษี (พ.ศ.)</label>
+          <div className="flex items-center rounded-2xl" style={{background:'#1A0B2E',border:'2px solid #4A2F6E'}}>
+            <button onClick={()=>setTaxYear(y=>y-1)} className="px-3 py-2.5 font-bold bp" style={{color:'#9B7FB8'}}>‹</button>
+            <span className="flex-1 text-center df font-bold text-sm">{taxYear}</span>
+            <button onClick={()=>setTaxYear(y=>Math.min(y+1,currentBEYear))} className="px-3 py-2.5 font-bold bp" style={{color:'#9B7FB8'}}>›</button>
+          </div>
+        </div>
+        <div>
+          <label className="block text-[10px] font-bold mb-1" style={{color:'#C9B0DD'}}>ประเภทเงินได้</label>
+          <select value={incomeTypeId} onChange={e=>setIncomeTypeId(e.target.value)} className="w-full px-3 py-2.5 rounded-2xl text-xs font-bold focus:outline-none" style={{background:'#1A0B2E',border:'2px solid #4A2F6E',color:'#FFD66B'}}>
+            {INCOME_TYPE_OPTS.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </div>
+      </div>
+
+      {/* Income from transactions */}
+      <div className="rounded-2xl p-3 mb-3" style={{background:'#1A0B2E',border:'1px solid #4A2F6E'}}>
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-bold" style={{color:'#C9B0DD'}}>รายได้ปี {taxYear} (จาก LuckyMeow)</span>
+          <span className="df text-lg font-bold" style={{color:'#00E5A0'}}>฿{fmtN(yearIncome)}</span>
+        </div>
+        {Object.entries(yearIncomeBycat).length===0?(
+          <p className="text-xs" style={{color:'#6B4596'}}>ยังไม่มีรายรับปีนี้ใน LuckyMeow</p>
+        ):(
+          Object.entries(yearIncomeBycat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>(
+            <div key={k} className="flex justify-between text-[11px] py-0.5" style={{color:'#9B7FB8'}}>
+              <span>{k}</span><span className="font-bold" style={{color:'#5EF0AE'}}>฿{fmtN(v)}</span>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Deductions input */}
+      <p className="text-xs font-bold mb-2" style={{color:'#C9B0DD'}}>ค่าลดหย่อน (ถ้ามี)</p>
+      <div className="space-y-2 mb-4">
+        {[
+          ['insurance','ประกันชีวิต (max ฿100,000)'],
+          ['ssf','SSF (max 30% / ฿200,000)'],
+          ['rmf','RMF (max 30% / ฿500,000)'],
+          ['social','ประกันสังคม (max ฿9,000)'],
+          ['other','ลดหย่อนอื่นๆ'],
+        ].map(([k,l])=>(
+          <div key={k} className="flex items-center gap-3">
+            <span className="text-[11px] flex-1" style={{color:'#9B7FB8'}}>{l}</span>
+            <input type="number" inputMode="decimal" value={allow[k]||''} onChange={e=>setAllow({...allow,[k]:parseFloat(e.target.value)||0})} placeholder="0" className="w-28 px-2.5 py-1.5 rounded-xl text-xs text-right focus:outline-none df font-bold" style={{border:'1.5px solid #4A2F6E',background:'#1A0B2E',color:'#FFD66B'}}/>
+          </div>
+        ))}
+      </div>
+
+      {/* Result */}
+      <div className="rounded-2xl p-4 mb-4" style={{background:'linear-gradient(135deg,#1A0B2E,#2D1B4E)',border:'2px solid #FFD66B'}}>
+        <p className="text-xs font-bold mb-3" style={{color:'#FFD66B'}}>📊 สรุปประมาณการ</p>
+        {[
+          ['รายได้ทั้งปี', yearIncome, '#00E5A0'],
+          [`หักค่าใช้จ่ายเหมา ${Math.round(incomeType.rate*100)}%${incomeType.cap?` (max ฿${fmtN(incomeType.cap)})`:''}`, -expenseDeduct, '#9B7FB8'],
+          ['ค่าลดหย่อนส่วนตัว', -personalAllow, '#9B7FB8'],
+          ['ค่าลดหย่อนอื่นๆ รวม', -(insuranceAllow+ssfAllow+rmfAllow+socialAllow+(allow.other||0)), '#9B7FB8'],
+        ].map(([l,v,c])=>(
+          <div key={l} className="flex justify-between py-1.5 text-xs" style={{borderBottom:'1px solid #4A2F6E'}}>
+            <span style={{color:'#C9B0DD'}}>{l}</span>
+            <span className="df font-bold" style={{color:c}}>{v>=0?'':'-'}฿{fmtN(Math.abs(v))}</span>
+          </div>
+        ))}
+        <div className="flex justify-between py-2 text-sm">
+          <span className="font-bold" style={{color:'#FFF'}}>เงินได้สุทธิ</span>
+          <span className="df font-bold" style={{color:'#FFD66B'}}>฿{fmtN(netIncome)}</span>
+        </div>
+        <div className="rounded-xl p-3 text-center mt-2" style={{background:estimatedTax===0?'#1F4A3D':'#4A2F1F',border:`2px solid ${estimatedTax===0?'#00E5A0':'#FFD66B'}`}}>
+          <p className="text-[11px] font-semibold mb-1" style={{color:'#9B7FB8'}}>ภาษีที่ต้องชำระ (ประมาณ)</p>
+          <p className="df text-3xl font-bold" style={{color:estimatedTax===0?'#00E5A0':'#FFD66B'}}>฿{fmtN(estimatedTax)}</p>
+          {effectiveRate>0&&<p className="text-[10px] mt-1" style={{color:'#9B7FB8'}}>อัตราภาษีแท้จริง {effectiveRate.toFixed(1)}%</p>}
+          {estimatedTax===0&&<p className="text-[11px] mt-1" style={{color:'#5FF0C2'}}>🎉 ไม่ต้องเสียภาษี!</p>}
+        </div>
+      </div>
+
+      {/* Tax brackets breakdown */}
+      <div className="rounded-2xl p-3 mb-4" style={{background:'#1A0B2E',border:'1px solid #4A2F6E'}}>
+        <p className="text-[10px] font-bold mb-2" style={{color:'#9B7FB8'}}>อัตราภาษีก้าวหน้า 2567</p>
+        {[{range:'0–150,000',r:'ยกเว้น'},{range:'150,001–300,000',r:'5%'},{range:'300,001–500,000',r:'10%'},{range:'500,001–750,000',r:'15%'},{range:'750,001–1,000,000',r:'20%'},{range:'1,000,001–2,000,000',r:'25%'},{range:'2,000,001–5,000,000',r:'30%'},{range:'5,000,001+',r:'35%'}].map(b=>{
+          const inRange=netIncome>parseInt(b.range.replace(/,/g,'').split('–')[0])
+          return(
+            <div key={b.range} className="flex justify-between text-[10px] py-0.5" style={{color:inRange?'#C9B0DD':'#6B4596'}}>
+              <span>฿{b.range}</span><span className="font-bold">{b.r}</span>
+            </div>
+          )
+        })}
+      </div>
+
+      <button onClick={exportYearCSV} className="w-full py-3 rounded-2xl font-bold text-sm bp flex items-center justify-center gap-2" style={{background:exported?'#1F4A3D':'#3D2658',color:exported?'#00E5A0':'#FFD66B',border:`2px solid ${exported?'#00E5A0':'#FFD66B'}`}}>
+        {exported?<Check size={16}/>:<FileText size={16}/>}{exported?'Export แล้ว!':'Export รายการทั้งปี CSV'}
+      </button>
+
+      <p className="text-[9px] text-center mt-3" style={{color:'#6B4596'}}>
+        ⚠️ ตัวเลขเป็นการประมาณการเท่านั้น ไม่ครอบคลุมทุกกรณี กรุณาปรึกษานักบัญชีสำหรับการยื่นภาษีจริง
+      </p>
+    </div>
+  )
+}
+
+/* ── Mount app + hide loading screen ── */
+ReactDOM.createRoot(document.getElementById('root')).render(<LuckyMeow/>)
+const ld=document.getElementById('loading')
+if(ld){ld.classList.add('hide');setTimeout(()=>ld.remove(),500)}
+
+/* ── Settings overlay (API key for AI features) ── */
+function SettingsOverlay(){
+  const[open,setOpen]=useState(false)
+  const[key,setKey]=useState(()=>localStorage.getItem('lm_api_key')||'')
+  const[saved,setSaved]=useState(false)
+  const hasKey=!!localStorage.getItem('lm_api_key')
+  function save(){
+    key.trim()?localStorage.setItem('lm_api_key',key.trim()):localStorage.removeItem('lm_api_key')
+    setSaved(true);setTimeout(()=>{setSaved(false);setOpen(false)},1200)
+  }
+  return(
+    <>
+      <button onClick={()=>setOpen(true)} title="ตั้งค่า AI" className="fixed z-50 flex items-center justify-center rounded-full"
+        style={{bottom:88,right:16,width:40,height:40,background:'#3D2658',border:`2px solid ${hasKey?'#00E5A0':'#4A2F6E'}`,color:hasKey?'#00E5A0':'#9B7FB8',boxShadow:'0 4px 12px rgba(0,0,0,0.4)'}}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M4.93 4.93a10 10 0 0 0 0 14.14M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+      </button>
+      {open&&(
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4" style={{background:'rgba(0,0,0,0.8)'}}>
+          <div className="rounded-3xl w-full max-w-sm p-5" style={{background:'#2A1640',border:'2px solid #4A2F6E',boxShadow:'0 8px 32px rgba(0,0,0,0.6)'}}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 style={{fontFamily:"'Mali',sans-serif",fontSize:20,fontWeight:700,color:'#FFF'}}>⚙️ ตั้งค่า</h2>
+              <button onClick={()=>setOpen(false)} style={{background:'#3D2658',border:'none',borderRadius:12,padding:'4px 10px',color:'#9B7FB8',cursor:'pointer',fontSize:16}}>✕</button>
+            </div>
+            <div style={{background:'#1A0B2E',borderRadius:16,padding:16,marginBottom:16,border:'1px solid #4A2F6E'}}>
+              <p style={{color:'#FFD66B',fontSize:13,fontWeight:700,marginBottom:8}}>🤖 AI Features</p>
+              <p style={{color:'#C9B0DD',fontSize:11,lineHeight:1.7,margin:'0 0 10px'}}>AI Insights, วางสลิป และ OCR รูป ต้องการ Anthropic API Key ฟีเจอร์อื่นๆ ทำงานได้ปกติโดยไม่ต้องใช้ key</p>
+              <a href="https://console.anthropic.com" target="_blank" rel="noopener" style={{color:'#00E5A0',fontSize:11,fontWeight:700,textDecoration:'none'}}>→ รับ Key ฟรีที่ console.anthropic.com</a>
+            </div>
+            <label style={{display:'block',fontSize:11,fontWeight:700,color:'#C9B0DD',marginBottom:6}}>Anthropic API Key</label>
+            <input type="password" value={key} onChange={e=>setKey(e.target.value)} placeholder="sk-ant-..." style={{width:'100%',padding:'10px 14px',borderRadius:14,border:'2px solid #4A2F6E',background:'#1A0B2E',color:'#FFF',fontSize:12,marginBottom:8,boxSizing:'border-box',fontFamily:'monospace'}}/>
+            <p style={{fontSize:10,color:'#6B4596',marginBottom:16}}>🔒 Key เก็บในเครื่องของคุณเท่านั้น ไม่ส่งไปที่อื่น</p>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+              <button onClick={()=>setOpen(false)} style={{padding:10,borderRadius:14,border:'2px solid #4A2F6E',background:'#3D2658',color:'#C9B0DD',fontWeight:700,fontSize:13,cursor:'pointer'}}>ยกเลิก</button>
+              <button onClick={save} style={{padding:10,borderRadius:14,border:'none',background:saved?'#1F4A3D':'#00E5A0',color:saved?'#5FF0C2':'#0A2A1F',fontWeight:700,fontSize:13,cursor:'pointer'}}>{saved?'✓ บันทึกแล้ว!':'บันทึก'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
+ReactDOM.createRoot(document.getElementById('settings-mount')).render(<SettingsOverlay/>)
+</script>
+</body>
+</html>
